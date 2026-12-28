@@ -79,7 +79,7 @@ struct MemoriesScreen: View {
                  : "Add a photo to a trip or write a few lines about a day. They come back here on the same day in later years.")
                 .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
             if model.atlas.isEmpty {
-                Button("Bring your history") { model.go(.bringHistory) }.buttonStyle(.main).padding(.top, MB.Spacing.row)
+                Button("Add past travels") { model.go(.bringHistory) }.buttonStyle(.main).padding(.top, MB.Spacing.row)
             } else {
                 Button("Write something down") { write() }.buttonStyle(.main).padding(.top, MB.Spacing.row).accessibilityIdentifier("write")
                 if !model.atlas.trips.isEmpty { Button("See your trips") { model.go(.trips) }.buttonStyle(.outline) }

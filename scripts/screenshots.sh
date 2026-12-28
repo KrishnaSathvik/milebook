@@ -73,6 +73,7 @@ for look in light dark; do
   shot "replay-$look" $look 10 "${mine[@]}" -mbShare 0.604 -mbOpen replay
   shot "memories-$look" $look 4 "${mine[@]}" -mbToday 2026-06-02 -mbOpen memories
   for p in 1 2 3 4 5; do shot "recap-$p-$look" $look 9 "${mine[@]}" -mbOpen recap -mbPage $p; done
+  shot "miles-explained-$look" $look 5 "${mine[@]}" -mbOpen home -mbSheet miles
   shot "add-journey-$look" $look 9 "${mine[@]}" -mbSheet journey -mbFill YES
   shot "add-flight-$look" $look 8 "${mine[@]}" -mbSheet flight -mbFill YES
   shot "edit-trip-$look" $look 5 "${mine[@]}" -mbOpen trip -mbSheet edittrip

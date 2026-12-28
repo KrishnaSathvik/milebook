@@ -393,7 +393,7 @@ struct EstimatedTag: View {
 /// A short remark under or over a map: no connection, maps are off.
 struct MapNote: View {
     @Environment(AppModel.self) private var model
-    var what = "The land"
+    var what = "The map"
 
     var body: some View {
         if let text {
@@ -496,11 +496,12 @@ struct StatValue: View {
 struct RecordedEstimated: View {
     let sum: DistanceSum
     let text: DistanceText
+    var gap: CGFloat = 28
 
     var body: some View {
         let parts = text.parts(sum)
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 28) { recorded(parts.recorded); estimated(parts.estimated) }.fixedSize()
+            HStack(spacing: gap) { recorded(parts.recorded); estimated(parts.estimated) }.fixedSize()
             VStack(alignment: .leading, spacing: 4) { recorded(parts.recorded); estimated(parts.estimated) }
         }
         .accessibilityElement(children: .ignore)
@@ -525,6 +526,65 @@ struct RecordedEstimated: View {
                 + Text(" \(name)").foregroundStyle(MB.Colors.textSecondary))
                 .mbType(.caption)
         }
+    }
+}
+
+/// Makes "recorded" and "estimated" something you can tap to find out what they mean.
+struct ExplainsKinds<Content: View>: View {
+    var hasSign = true
+    @ViewBuilder var content: Content
+    @State private var isOpen = false
+
+    var body: some View {
+        Button { isOpen = true } label: {
+            HStack(spacing: 10) {
+                content
+                if hasSign { Image(systemName: "info.circle").font(.system(size: 14, weight: .medium)).foregroundStyle(MB.Colors.textSecondary).accessibilityHidden(true) }
+            }
+            .contentShape(Rectangle().inset(by: -8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Explains recorded and estimated miles")
+        .accessibilityIdentifier("explain-kinds")
+        .sheet(isPresented: $isOpen) { KindsSheet() }
+    }
+}
+
+/// What the two kinds of miles are, in one sentence each.
+struct KindsSheet: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let miles = model.text.unit == .miles ? "miles" : "kilometers"
+        VStack(spacing: 0) {
+            SheetTop(title: "Your \(miles)")
+            ScrollView {
+                VStack(spacing: 0) {
+                    kind("Recorded", [], "Your phone followed the way you went, so these \(miles) were measured.")
+                    Hairline()
+                    kind("Estimated", [3.4, 5.2], "Part of the way is not known. Milebook worked these \(miles) out from the places you were at. On maps their line is dashed.")
+                    Hairline()
+                    Text("They are always shown apart, so you know which is which.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, MB.Spacing.margin)
+                }
+                .padding(.horizontal, 18).padding(.bottom, MB.Spacing.section)
+            }
+        }
+        .milebookSheet()
+        .presentationDetents([.medium, .large])
+    }
+
+    private func kind(_ name: String, _ dash: [CGFloat], _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 11) {
+                Path { $0.move(to: CGPoint(x: 2, y: 2)); $0.addLine(to: CGPoint(x: 34, y: 2)) }
+                    .stroke(MB.Colors.routeKnown, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: dash.map { $0 * 1.33 })).frame(width: 36, height: 4)
+                Text(name).mbType(.sectionTitle).foregroundStyle(MB.Colors.textPrimary)
+            }
+            Text(text).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, MB.Spacing.margin)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -615,7 +675,7 @@ struct NothingYet: View {
             VStack(alignment: .leading, spacing: MB.Spacing.section) {
                 PageTitle(title: title, detail: explanation)
                 VStack(spacing: MB.Spacing.row) {
-                    Button("Bring your history") { model.go(.bringHistory) }.buttonStyle(.main)
+                    Button("Add past travels") { model.go(.bringHistory) }.buttonStyle(.main)
                     Button("See an example") { model.loadExample() }.buttonStyle(.outline)
                 }
             }

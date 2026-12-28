@@ -167,10 +167,10 @@ struct ReplayScreen: View {
                 Button { centers += 1 } label: { DarkRound(symbol: "location.north.fill", turned: 45) }.accessibilityLabel("Show the whole route")
                 Menu {
                     Picker("Map", selection: $base) {
-                        Label("Land", systemImage: "mountain.2").tag(MapBase.relief)
+                        Label("Mountains", systemImage: "mountain.2").tag(MapBase.relief)
                         Label("Streets", systemImage: "road.lanes").tag(MapBase.streets)
                     }
-                } label: { DarkRound(symbol: "square.3.layers.3d") }.accessibilityLabel("Map layers")
+                } label: { DarkRound(symbol: "square.3.layers.3d") }.accessibilityLabel("Kind of map")
             }
             .buttonStyle(.plain)
         }
@@ -282,11 +282,11 @@ struct MapScreen: View {
             } label: { pill(year.map(String.init) ?? "All years") }
                 .accessibilityIdentifier("map-year")
             Menu {
-                Picker("Travel mode", selection: $mode) {
-                    Text("All ways").tag(TravelMode?.none)
+                Picker("How you traveled", selection: $mode) {
+                    Text("All travel").tag(TravelMode?.none)
                     ForEach(modes, id: \.self) { Label($0.name, systemImage: $0.symbol).tag(TravelMode?.some($0)) }
                 }
-            } label: { pill(mode?.name ?? "All ways") }
+            } label: { pill(mode?.name ?? "All travel") }
                 .accessibilityIdentifier("map-mode")
             Spacer()
             Button { centers += 1 } label: { RoundIcon(symbol: "arrow.up.left.and.arrow.down.right") }.accessibilityLabel("Show all routes")

@@ -454,7 +454,7 @@ struct DaySheet: View {
                 }
             }
             .padding(.horizontal, 14)
-            Text("Blue days have something on them.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.margin)
+            Text("You traveled on the blue days.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.margin)
             Spacer(minLength: 0)
         }
         .milebookSheet()

@@ -313,7 +313,7 @@ public struct ExampleData: Sendable {
         add(.car, Self.date(2026, 1, 10, 13, 20), hours: 0.3, recorded: Geo.length(of: wrong), from: a, to: b)
         settleLast(.distance, RoutePiece(isEstimated: false, points: wrong))
         journeys[journeys.count - 1].originalMeters = 1116 * Self.mile
-        journeys[journeys.count - 1].checkDetail = "One location jumped to Kansas City and back, so the recorded miles are too high."
+        journeys[journeys.count - 1].checkDetail = "For a moment your phone thought it was in Kansas City, so the recorded miles are too high."
         // One that was left out on purpose.
         (a, b) = ends(("Denver Zoo", twice.last!), ("Civic Center", twice.first!))
         add(.car, Self.date(2026, 1, 8, 15, 10), hours: 0.25, recorded: Geo.length(of: twice), from: a, to: b)

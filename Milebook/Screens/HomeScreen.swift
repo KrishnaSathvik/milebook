@@ -52,7 +52,7 @@ struct HomeScreen: View {
     @ViewBuilder private var full: some View {
         let atlas = model.atlas, counts = atlas.counts
         miles("All time")
-        RecordedEstimated(sum: atlas.totals.lifetime, text: model.text)
+        ExplainsKinds { RecordedEstimated(sum: atlas.totals.lifetime, text: model.text, gap: 19) }
             .padding(.horizontal, 18)
             .padding(.top, 7)
         WorldMap(flights: atlas.flights, cities: counts.cities.map(\.coordinate), latest: atlas.latestPlace?.coordinate)
@@ -135,7 +135,7 @@ struct HomeScreen: View {
             Button { adds = true } label: { LinkRow(title: "Add a journey") }
                 .buttonStyle(RowButtonStyle()).accessibilityIdentifier("home-add")
             Hairline()
-            Button { model.go(.bringHistory) } label: { LinkRow(title: "Bring more history") }
+            Button { model.go(.bringHistory) } label: { LinkRow(title: "Add past travels") }
                 .buttonStyle(RowButtonStyle()).accessibilityIdentifier("home-bring")
             Hairline()
         }
@@ -166,7 +166,7 @@ struct HomeScreen: View {
                      : "Bring in the travels you already have, or look at an example first. The example is made up, and you can remove it at any time.")
                     .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                 VStack(spacing: MB.Spacing.row) {
-                    Button("Bring your history") { model.go(.bringHistory) }
+                    Button("Add past travels") { model.go(.bringHistory) }
                         .buttonStyle(.main).accessibilityIdentifier("bring-history")
                     if !model.settings.tracks {
                         Button("Turn on tracking") { model.go(.tracking) }.buttonStyle(.outline).accessibilityIdentifier("turn-on")

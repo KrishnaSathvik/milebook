@@ -154,7 +154,7 @@ struct TripScreen: View {
             MoreMenu(overPhoto: detail.trip.coverPhoto != nil) {
                 Button("Edit trip", systemImage: "pencil") { edits = true }
                 Button("Trip journal", systemImage: "book") { model.go(.journal(tripID)) }
-                Button("Map replay", systemImage: "play") { model.go(.replay(.trip(tripID))) }
+                Button("Play the route", systemImage: "play") { model.go(.replay(.trip(tripID))) }
                 Button("Share trip", systemImage: "square.and.arrow.up") { model.go(.share(tripID)) }
             }
         }

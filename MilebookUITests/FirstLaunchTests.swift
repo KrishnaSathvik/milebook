@@ -77,7 +77,8 @@ final class FirstLaunchTests: XCTestCase {
         find(app, "more").tap()
         app.buttons["Edit trip"].firstMatch.tap()
         let field = find(app, "trip-name")
-        field.tap()
+        // At its end, where the text is.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
         field.typeText(" 2026")
         app.buttons["save-trip"].firstMatch.tap()
         see(app, "Colorado loop 2026")
@@ -146,7 +147,7 @@ final class FirstLaunchTests: XCTestCase {
         find(app, "day-summary", wait: 20)
         find(app, "tab-insights").tap()
         find(app, "settings").tap()
-        reach(app, "settings-Imports").tap()
+        reach(app, "settings-Added travels").tap()
         see(app, "Timeline.json")
         find(app, "back").tap()
         reach(app, "settings-What leaves this iPhone").tap()

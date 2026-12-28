@@ -25,7 +25,7 @@ struct TrackingScreen: View {
                 Hairline()
                 Button { explains = .motion } label: { IconRow(symbol: "figure.run", title: "Motion and Fitness", detail: "Tells a walk from a drive") }.buttonStyle(RowButtonStyle()).accessibilityIdentifier("why-motion")
                 Hairline()
-                IconRow(symbol: "lock", title: "Private by default", detail: "Your history stays on this iPhone", hasChevron: false)
+                IconRow(symbol: "lock", title: "Private", detail: "Your travels stay on this iPhone", hasChevron: false)
             }
             .padding(.horizontal, 18)
         }
@@ -98,7 +98,7 @@ struct TrackingScreen: View {
                        "GPS only runs while you are on the way. The rest of the time Milebook sleeps, to save battery.",
                        "You can pause, correct or delete any journey, and turn tracking off at any time."]
                     : ["The motion sensor can tell walking, running, cycling and driving apart. Speed alone often can't.",
-                       "Without it Milebook still records every journey, but it guesses the travel mode more often. You can correct it with one tap."], id: \.self) {
+                       "Without it Milebook still records every journey, but has to guess more often how you traveled. You can correct it with one tap."], id: \.self) {
                     Text($0).mbType(.body).foregroundStyle(MB.Colors.textPrimary)
                 }
             }
@@ -132,7 +132,7 @@ struct RecordingScreen: View {
         .confirmationDialog("End this journey?", isPresented: $asksEnd, titleVisibility: .visible) {
             Button("End and save") { t.end() }
             Button("Delete it", role: .destructive) { t.discard(); dismiss() }
-            Button("Go on recording", role: .cancel) {}
+            Button("Keep recording", role: .cancel) {}
         }
         .sensoryFeedback(.impact, trigger: t.isRecording)
     }
@@ -157,7 +157,7 @@ struct RecordingScreen: View {
         HStack {
             BackButton()
             Spacer()
-            Button { centers += 1 } label: { RoundIcon(symbol: "scope") }.buttonStyle(.plain).accessibilityLabel("Center the map")
+            Button { centers += 1 } label: { RoundIcon(symbol: "scope") }.buttonStyle(.plain).accessibilityLabel("Show where I am")
         }
         .padding(.horizontal, 13).padding(.top, 3)
     }
@@ -189,7 +189,7 @@ struct RecordingScreen: View {
             .lineLimit(1)
             .padding(.top, -3).padding(.bottom, 1)
             if t.isPaused || t.hasNoSignal {
-                Text(t.isPaused ? "Nothing is recorded until you resume." : "The journey goes on by itself when the signal is back. The gap will be shown as estimated.")
+                Text(t.isPaused ? "Nothing is recorded until you resume." : "Recording goes on when the signal is back. Milebook estimates the miles in between.")
                     .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
             }
             Hairline()
@@ -221,12 +221,12 @@ struct RecordingScreen: View {
                 PageTitle(title: "Location is off", detail: "Milebook can't record a journey without it. Turn it on in Settings.")
                 Button("Open Settings") { openSettings() }.buttonStyle(.main).padding(.top, MB.Spacing.section)
             } else if t.startsAtNext {
-                PageTitle(title: "Looking for you", detail: "Recording starts as soon as your iPhone knows where you are. It is quicker outside.")
+                PageTitle(title: "Finding where you are", detail: "Recording starts as soon as your iPhone knows where you are. It is quicker outside.")
                 Button("Cancel") { t.discard() }.buttonStyle(.outline).padding(.top, MB.Spacing.section)
             } else {
                 PageTitle(title: "Record a journey", detail: t.wasTooShort ? "That was too short to save. Start again when you set off." : t.isOn ? "Automatic tracking is on, so you don't have to. Start by hand when you want to be sure." : "Press start when you set off, and end when you arrive.")
                 Button("Start journey") { t.start() }.buttonStyle(.main).padding(.top, MB.Spacing.section).accessibilityIdentifier("start-journey")
-                if !t.isOn { Button("Do this by itself") { model.go(.tracking) }.buttonStyle(.outline).padding(.top, MB.Spacing.row) }
+                if !t.isOn { Button("Record journeys automatically") { model.go(.tracking) }.buttonStyle(.outline).padding(.top, MB.Spacing.row) }
             }
         }
     }

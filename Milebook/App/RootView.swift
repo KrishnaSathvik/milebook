@@ -84,6 +84,7 @@ private struct TestSheet: View {
         case "split": if legs.count > 5 { SplitSheet(journey: legs[5]) }
         case "editjourney": if legs.count > 4 { EditJourneySheet(journey: legs[4]) }
         case "write": EntrySheet(entry: model.newEntry(on: model.today, trip: nil), isNew: true)
+        case "miles": KindsSheet()
         case "place": PlacePicker(title: "Where to?") { _ in }
         case "airport": AirportPicker { _ in }
         default: EmptyView()

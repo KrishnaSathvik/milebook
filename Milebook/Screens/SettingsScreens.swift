@@ -66,9 +66,9 @@ struct SettingsScreen: View {
 
             GroupTitle(text: "Your travels")
             Hairline()
-            if !model.atlas.isExample { link("Bring more history", "", .bringHistory) }
-            link("Imports", model.atlas.sources.count.formatted(), .imports)
-            link("Export and backup", "", .export)
+            if !model.atlas.isExample { link("Add past travels", "", .bringHistory) }
+            link("Added travels", model.atlas.sources.count.formatted(), .imports)
+            link("Save a copy", "", .export)
             if model.atlas.isExample {
                 Button { model.removeExample() } label: { LinkRow(title: "Remove the example") }.buttonStyle(RowButtonStyle())
                 Hairline()
@@ -139,19 +139,19 @@ struct PrivacyScreen: View {
         @Bindable var settings = model.settings
         TitledPage(title: "Privacy", detail: "Your travels, photos and journal are kept on this iPhone. There is no account, and nobody at Milebook can see them.") {
             Hairline()
-            SwitchRow(title: "Load maps", detail: "Mountains and streets come from the internet. Their servers can see which area you look at, but not your routes.", isOn: $settings.loadsMaps).padding(.vertical, 8)
+            SwitchRow(title: "Load maps", detail: "Maps come from the internet. The companies that send them can see which area you look at, but not your routes.", isOn: $settings.loadsMaps).padding(.vertical, 8)
             Hairline()
-            SwitchRow(title: "Look up place names", detail: "Apple gets the position of a place to find its name or a road to it. Without this, places are named after the nearest town.", isOn: $settings.looksUpNames).padding(.vertical, 8)
+            SwitchRow(title: "Look up place names", detail: "Milebook asks Apple for the name of a place or the road to it. Without this, places are named after the nearest town.", isOn: $settings.looksUpNames).padding(.vertical, 8)
             Hairline()
             GroupTitle(text: "What Milebook may use")
             Hairline()
             Button { openSettings() } label: { LinkRow(title: "Location, photos and motion", value: "iPhone Settings") }.buttonStyle(RowButtonStyle())
             Hairline()
             GroupTitle(text: "iPhone backup")
-            Text("If you back up this iPhone to iCloud or a computer, your travels are part of that backup. Original import files are not, because they are large.")
+            Text("If you back up this iPhone to iCloud or a computer, your travels are in that backup too. The files you added are not, because they are large.")
                 .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
             GroupTitle(text: "Start over")
-            Text("This removes every journey, photo, journal entry and import from Milebook. Your photo library and your original files stay as they are.")
+            Text("This removes every journey, trip, photo and journal entry from Milebook. Your photo library and the files on your iPhone stay as they are.")
                 .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
             Button { asks = true } label: { if isDeleting { ProgressView().frame(maxWidth: .infinity) } else { Text("Delete everything") } }.buttonStyle(.outline).padding(.top, MB.Spacing.margin).accessibilityIdentifier("delete-everything")
                 .disabled(isDeleting)
@@ -227,7 +227,7 @@ struct ImportsScreen: View {
         let atlas = model.atlas
         var counts: [UUID: Int] = [:]
         for j in atlas.journeys { counts[j.sourceID, default: 0] += 1 }
-        return TitledPage(title: "Imports", detail: atlas.sources.isEmpty ? "Nothing yet. Files you bring in are listed here." : "You can take out one import without touching the others.") {
+        return TitledPage(title: "Added travels", detail: atlas.sources.isEmpty ? "Nothing yet. What you add is listed here." : "Remove one of these and the others stay as they are.") {
             Hairline()
             ForEach(atlas.sources) { s in
                 HStack(spacing: 15) {
@@ -238,15 +238,15 @@ struct ImportsScreen: View {
                             .mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
                     }
                     Spacer(minLength: 0)
-                    MoreMenu { Button(s.kind == .example ? "Remove the example" : "Take out this import", systemImage: "trash", role: .destructive) { asks = s } }
+                    MoreMenu { Button(s.kind == .example ? "Remove the example" : "Remove", systemImage: "trash", role: .destructive) { asks = s } }
                 }
                 .padding(.trailing, -10).frame(minHeight: 66)
                 Hairline()
             }
-            if !atlas.isExample { Button("Bring more history") { model.go(.bringHistory) }.buttonStyle(.main).padding(.top, MB.Spacing.section) }
+            if !atlas.isExample { Button("Add past travels") { model.go(.bringHistory) }.buttonStyle(.main).padding(.top, MB.Spacing.section) }
         }
-        .confirmationDialog("Take out \(asks?.name ?? "this import")?", isPresented: .init(get: { asks != nil }, set: { if !$0 { asks = nil } }), titleVisibility: .visible, presenting: asks) { s in
-            Button("Take it out", role: .destructive) {
+        .confirmationDialog("Remove \(asks?.name ?? "this")?", isPresented: .init(get: { asks != nil }, set: { if !$0 { asks = nil } }), titleVisibility: .visible, presenting: asks) { s in
+            Button("Remove it", role: .destructive) {
                 if s.kind == .example { model.removeExample(); return }
                 let original = s.original
                 Task {
@@ -255,7 +255,7 @@ struct ImportsScreen: View {
                 }
             }
             Button("Keep it", role: .cancel) {}
-        } message: { _ in Text("Its journeys and their miles go with it. To get them back, bring the file in again.") }
+        } message: { _ in Text("Its journeys and their miles go with it. To get them back, add it again.") }
     }
 
     private func count(_ n: Int, _ s: Source, _ atlas: Atlas) -> String {
@@ -289,9 +289,9 @@ struct ExportScreen: View {
     private struct ExportedFile: Identifiable { let id = UUID(); let url: URL }
 
     var body: some View {
-        TitledPage(title: "Export and backup", detail: "Your travels belong to you. Take them to another iPhone, a spreadsheet or another app.") {
+        TitledPage(title: "Save a copy", detail: "Your travels belong to you. Keep a copy, move to another iPhone, or use them in other apps.") {
             GroupTitle(text: "Backup").padding(.top, -24)
-            Text("One file with everything: journeys, routes, trips, journal and photos. Open it in Milebook to get it all back.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, 8)
+            Text("One file with all your journeys, trips, photos and journal. Open it in Milebook to get everything back.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, 8)
             Hairline()
             SwitchRow(title: "Lock it with a password", detail: hasPassword ? "Nobody can open the file without it, and nobody can reset it. Write it down." : nil, isOn: $hasPassword)
             if hasPassword {
@@ -307,10 +307,10 @@ struct ExportScreen: View {
             if hasPassword && password.count < 6 { Text("Use at least 6 characters.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary) }
             GroupTitle(text: "For other apps").padding(.top, -14)
             Hairline()
-            row("Spreadsheet", "CSV, one line for each journey", "tablecells", .csv)
-            row("Routes for maps and sports apps", "GPX", "point.topleft.down.to.point.bottomright.curvepath", .gpx)
-            row("Routes for map makers", "GeoJSON", "map", .geoJSON)
-            if model.atlas.isEmpty { Text("There is nothing to export yet.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row) } else {
+            row("Spreadsheet", "Opens in Excel, Numbers or Google Sheets", "tablecells", .csv)
+            row("Routes for hiking and sports apps", "A GPX file, which most of them can open", "point.topleft.down.to.point.bottomright.curvepath", .gpx)
+            row("Routes for map software", "A GeoJSON file, for people who draw their own maps", "map", .geoJSON)
+            if model.atlas.isEmpty { Text("There is nothing to save yet.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row) } else {
                 Text("These files hold every place you have been, private places included. Send them only to people you trust.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row)
             }
         }

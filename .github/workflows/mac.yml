@@ -30,7 +30,7 @@ jobs:
           echo "SIM=$sim" >> "$GITHUB_ENV"
           xcrun simctl boot "$sim"
       - name: Test the data and the maths
-        if: inputs.what == 'tests'
+        if: inputs.what == 'tests' && !contains(github.event.head_commit.message, '[only ')
         run: set -o pipefail; swift test --package-path Packages/MilebookKit 2>&1 | grep -vE '^\[|◇' | tail -90
       - name: Build
         if: inputs.what != 'release'
@@ -89,8 +89,12 @@ jobs:
           # Two invented years, so that the import is tested from the file to the last screen.
           mkdir -p /tmp/milebook-test
           swift run --package-path Packages/MilebookKit makehistory 800 iphone /tmp/milebook-test/Timeline.json
+          only=$(sed -nE 's/.*\[only ([^]]+)\].*/\1/p' <<< "$MESSAGE" | head -1)
           xcodebuild test-without-building -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
-            -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed" | tail -60
+            ${only:+-only-testing:MilebookUITests/FirstLaunchTests/$only} -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed" | tail -60
+      - name: Why it crashed, if it did
+        if: failure() && inputs.what == 'tests'
+        run: python3 scripts/crash.py ~/Library/Logs/DiagnosticReports
       - name: Drive across Denver and let the app record it
         if: inputs.what == 'drive'
         run: scripts/drive.sh "$SIM"

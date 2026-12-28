@@ -25,7 +25,7 @@ struct InsightsScreen: View {
                     HStack(alignment: .firstTextBaseline) {
                         yearMenu(year)
                         Spacer()
-                        Text(parts(sum)).mbType(.caption).foregroundStyle(MB.Colors.textSecondary).multilineTextAlignment(.trailing)
+                        ExplainsKinds(hasSign: false) { Text(parts(sum)).mbType(.caption).foregroundStyle(MB.Colors.textSecondary).multilineTextAlignment(.trailing) }
                     }
                     MonthBars(values: months, selected: .init(get: { month ?? firstMonth(year, months) }, set: { month = $0 }), spokenUnit: model.text.unit == .miles ? "miles" : "kilometers")
                         .padding(.leading, -11).padding(.top, 24).padding(.bottom, 14)
@@ -174,7 +174,7 @@ struct AllTimeScreen: View {
                     Spacer()
                     MoreMenu {
                         Button("Milestones", systemImage: "flag") { model.go(.milestones) }
-                        Button("Save or export", systemImage: "square.and.arrow.up") { model.go(.export) }
+                        Button("Save a copy", systemImage: "square.and.arrow.up") { model.go(.export) }
                     }
                 }
                 .padding(.horizontal, -5).padding(.top, 3)

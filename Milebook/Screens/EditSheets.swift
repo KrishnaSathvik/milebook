@@ -251,7 +251,7 @@ struct AddFlightSheet: View {
                     } else {
                         RouteMap(lines: zip(path, path.dropFirst()).map { MapLine(kind: .estimated, points: Geo.shortestPath($0.coordinate, $1.coordinate)) },
                                  stops: known.enumerated().map { MapStop(name: stops.count > 2 ? $1.name : "", coordinate: $1.coordinate, isCurrent: $0 == known.count - 1 && known.count > 1) },
-                                 sides: 36, extras: path.count == 2 ? .plane : [], summary: "The shortest path between the airports.")
+                                 sides: 36, extras: path.count == 2 ? .plane : [], summary: "The shortest route between the airports.")
                             .frame(height: 219).overlay(alignment: .bottom) { MapNote() }
                     }
                     VStack(spacing: 0) {
@@ -260,7 +260,7 @@ struct AddFlightSheet: View {
                             Hairline()
                             HStack {
                                 Button { picks = Pick(id: i) } label: {
-                                    HStack { Text("By way of").mbType(.body).foregroundStyle(MB.Colors.textSecondary); Spacer(); Text(stops[i].map { "\($0.name), \($0.city ?? "")" } ?? "Choose an airport").mbType(.rowTitle).foregroundStyle(stops[i] == nil ? MB.Colors.accentText : MB.Colors.textPrimary) }
+                                    HStack { Text("Connection").mbType(.body).foregroundStyle(MB.Colors.textSecondary); Spacer(); Text(stops[i].map { "\($0.name), \($0.city ?? "")" } ?? "Choose an airport").mbType(.rowTitle).foregroundStyle(stops[i] == nil ? MB.Colors.accentText : MB.Colors.textPrimary) }
                                 }
                                 .buttonStyle(.plain)
                                 Button { stops.remove(at: i) } label: { Image(systemName: "minus.circle").font(.system(size: 18)).foregroundStyle(MB.Colors.textSecondary).frame(width: 40, height: 44) }.buttonStyle(.plain).accessibilityLabel("Remove this connection").padding(.trailing, -10)
@@ -294,7 +294,7 @@ struct AddFlightSheet: View {
                         if meters > 0 {
                             HStack(alignment: .center, spacing: 34) {
                                 Text(model.text.text(keepsRecording ? editing!.distance.total : meters)).mbType(.totalMiles).foregroundStyle(MB.Colors.textPrimary)
-                                if !keepsRecording { VStack(alignment: .leading, spacing: 1) { EstimatedTag(isBold: true); Text("Shortest path").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary) } }
+                                if !keepsRecording { VStack(alignment: .leading, spacing: 1) { EstimatedTag(isBold: true); Text("Shortest route").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary) } }
                                 Spacer(minLength: 0)
                             }
                             .padding(.top, 14)
@@ -452,7 +452,7 @@ struct EditJourneySheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ModeTiles(mode: $mode).padding(.horizontal, -2).padding(.vertical, MB.Spacing.tight)
-                    if !journey.isModeSure { Text("The travel mode was worked out from the speed. Correct it if it is wrong.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, 6) }
+                    if !journey.isModeSure { Text("Milebook guessed this from your speed. Change it if it's wrong.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, 6) }
                     place("From", from, .from)
                     Hairline()
                     place("To", to, .to)
@@ -694,7 +694,7 @@ struct EditTripSheet: View {
                     .padding(.top, 5)
                     Hairline()
                     ForEach(order) { j in row(j) }
-                    Button("Take this trip apart") { asks = true }.buttonStyle(.link).padding(.top, MB.Spacing.row)
+                    Button("Remove this trip, keep its journeys") { asks = true }.buttonStyle(.link).padding(.top, MB.Spacing.row)
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, MB.Spacing.margin)
@@ -711,10 +711,10 @@ struct EditTripSheet: View {
             Task { if let data = try? await item.loadTransferable(type: Data.self), let saved = PhotoFiles.save(data) { photo = saved } else { model.problem = "That photo could not be used. Choose another one." } }
         }
         .sheet(isPresented: $adds) { AddJourneySheet(tripID: tripID, day: model.atlas.detail(tripID)?.lastDay) }
-        .confirmationDialog("Take this trip apart?", isPresented: $asks, titleVisibility: .visible) {
-            Button("Take it apart", role: .destructive) { remove() }
+        .confirmationDialog("Remove this trip?", isPresented: $asks, titleVisibility: .visible) {
+            Button("Remove the trip", role: .destructive) { remove() }
             Button("Keep it", role: .cancel) {}
-        } message: { Text("The journeys and their miles stay. Only the trip around them goes.") }
+        } message: { Text("The journeys and their miles stay. They are just no longer grouped as a trip.") }
     }
 
     private var cover: some View {

@@ -112,10 +112,10 @@ extension TravelStore {
         } else {
             let states = Set(before.counts.states.map(\.code)), countries = Set(before.counts.countries.map(\.code)), parks = Set(before.counts.parks.map(\.code))
             for s in after.counts.states where !states.contains(s.code) {
-                notices.append(Notice(kind: .newState, date: now, title: "\(Geography.shared.states.name(s.code) ?? s.code) is new", detail: "Your \(ordinal(after.counts.states.count)) state", about: s.code))
+                notices.append(Notice(kind: .newState, date: now, title: "First visit to \(Geography.shared.states.name(s.code) ?? s.code)", detail: "Your \(ordinal(after.counts.states.count)) state", about: s.code))
             }
             for c in after.counts.countries where !countries.contains(c.code) && !before.isEmpty {
-                notices.append(Notice(kind: .newCountry, date: now, title: "\(Geography.shared.countries.name(c.code) ?? c.code) is new", detail: "Your \(ordinal(after.counts.countries.count)) country", about: c.code))
+                notices.append(Notice(kind: .newCountry, date: now, title: "First visit to \(Geography.shared.countries.name(c.code) ?? c.code)", detail: "Your \(ordinal(after.counts.countries.count)) country", about: c.code))
             }
             for p in after.counts.parks where !parks.contains(p.code) {
                 notices.append(Notice(kind: .park, date: now, title: "\(p.code) National Park", detail: "You have a new stamp in your passport.", about: p.code))

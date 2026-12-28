@@ -96,7 +96,7 @@ private struct GroundView: View {
                     BackButton()
                     Spacer()
                     MoreMenu {
-                        if !route.isEmpty { Button("Map replay", systemImage: "play") { model.go(.replay(.journey(j.id))) } }
+                        if !route.isEmpty { Button("Play the route", systemImage: "play") { model.go(.replay(.journey(j.id))) } }
                         if !route.isEmpty && j.distance.total > 1500 && !j.needsCheck { Button("Split journey", systemImage: "scissors") { splits = true } }
                         if let next = model.next(after: j) { Button("Join with \(model.atlas.title(next))", systemImage: "arrow.triangle.merge") { model.join(j, next) } }
                         if j.leftOut { Button("Count in totals", systemImage: "plus.circle") { model.count(j) } } else { Button("Leave out of totals", systemImage: "minus.circle") { model.leaveOut([j]) } }
@@ -160,7 +160,7 @@ private struct GroundView: View {
 
     private var checkRow: some View {
         Button { model.go(.check(journey.id)) } label: {
-            LinkRow(title: journey.checkReason?.title ?? "Check this journey", value: "Not in your miles yet")
+            LinkRow(title: journey.checkReason?.title ?? "Check this journey", value: "Not counted yet")
         }
         .buttonStyle(RowButtonStyle())
     }
@@ -169,7 +169,7 @@ private struct GroundView: View {
         VStack(alignment: .leading, spacing: MB.Spacing.tight) {
             Text("Elevation").mbType(.sectionTitle).foregroundStyle(MB.Colors.textPrimary)
             RoundedRectangle(cornerRadius: MB.Radius.tag).fill(MB.Colors.fill).frame(height: 130)
-                .overlay { Text(model.connection.isOnline ? "Reading the land" : "Shows when you are online").mbType(.caption).foregroundStyle(MB.Colors.textSecondary) }
+                .overlay { Text(model.connection.isOnline ? "Loading" : "Shows when you are online").mbType(.caption).foregroundStyle(MB.Colors.textSecondary) }
         }
         .padding(.vertical, 14)
     }
@@ -272,7 +272,7 @@ private struct GroundView: View {
     @ViewBuilder private var details: some View {
         let j = journey
         Hairline()
-        ValueRow(name: "Travel mode") {
+        ValueRow(name: "How you got there") {
             Label(j.mode.name + (j.isModeSure || j.mode == .unknown ? "" : ", a guess"), systemImage: j.mode.symbol).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
         }
         Hairline()
@@ -307,7 +307,7 @@ private struct FlightView: View {
                     BackButton()
                     Spacer()
                     MoreMenu {
-                        if !route.isEmpty { Button("Map replay", systemImage: "play") { model.go(.replay(.journey(j.id))) } }
+                        if !route.isEmpty { Button("Play the route", systemImage: "play") { model.go(.replay(.journey(j.id))) } }
                         if j.leftOut { Button("Count in totals", systemImage: "plus.circle") { model.count(j) } } else { Button("Leave out of totals", systemImage: "minus.circle") { model.leaveOut([j]) } }
                         Button("Delete flight", systemImage: "trash", role: .destructive) { deletes = true }
                     }
@@ -343,7 +343,7 @@ private struct FlightView: View {
                     }
                     if j.needsCheck {
                         Hairline()
-                        Button { model.go(.check(j.id)) } label: { LinkRow(title: j.checkReason?.title ?? "Check this flight", value: "Not in your miles yet") }.buttonStyle(RowButtonStyle())
+                        Button { model.go(.check(j.id)) } label: { LinkRow(title: j.checkReason?.title ?? "Check this flight", value: "Not counted yet") }.buttonStyle(RowButtonStyle())
                     }
                     Button("Edit flight") { edits = true }.buttonStyle(.strong).padding(.top, 18).padding(.horizontal, -2).accessibilityIdentifier("edit-flight")
                 }

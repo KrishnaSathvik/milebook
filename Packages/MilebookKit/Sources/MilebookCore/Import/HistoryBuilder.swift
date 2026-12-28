@@ -206,12 +206,12 @@ public struct HistoryBuilder {
                 (j.needsCheck, j.checkReason) = (true, .distance)
                 j.checkDetail = clean.jumps.first.map { jump in
                     let away = geography.city(at: jump.coordinate)?.name
-                    return away.map { "One location jumped to \($0) and back, so the recorded miles are too high." }
-                } ?? "The file says far more miles than the route between these places."
+                    return away.map { "For a moment your phone thought it was in \($0), so the recorded miles are too high." }
+                } ?? "Your file has far more miles than the way between these places."
             }
         }
         if !j.needsCheck, seconds > 0, total / seconds > mode.topSpeed * 1.15, total > 5000 {
-            (j.needsCheck, j.checkReason, j.checkDetail) = (true, .distance, "The times and the distance don't fit together: nobody travels that fast.")
+            (j.needsCheck, j.checkReason, j.checkDetail) = (true, .distance, "Nobody travels this far in so little time, so the distance or the times are wrong.")
             j.originalMeters = m.meters ?? total
         }
         if ![.plane, .boat].contains(mode) { j.regions = regions(clean.samples.map(\.coordinate), start, end) }

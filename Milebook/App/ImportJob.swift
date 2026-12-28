@@ -133,8 +133,8 @@ import Observation
         case .wrongPassword: state = .needsPassword(wrong: false)
         case .zip: state = .failed("This file is packed", "Tap it once in the Files app to unpack it, then choose the file that comes out.")
         case .empty: state = .failed("There is nothing in this file", "Export your Timeline again on the phone that has your Google history, then choose the new file.")
-        case .noTravels: state = .failed("This file holds settings, not travels", "In the same folder, choose Timeline.json, location-history.json or Records.json.")
-        case .unknownFormat: state = .failed("Milebook can't read this file", "Choose a Google Timeline export, or a GPX, KML or GeoJSON file.")
+        case .noTravels: state = .failed("This file holds settings, not travels", "Look in the same folder for a file called Timeline.json, location-history.json or Records.json, and choose that one.")
+        case .unknownFormat: state = .failed("Milebook can't read this file", "Choose the file from Google Timeline, or a route saved from another app. Route files end in .gpx, .kml or .geojson.")
         case nil: state = .failed("The file could not be opened", "Check that it is still in the Files app and that your iPhone has free space, then try again.")
         }
     }

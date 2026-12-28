@@ -16,7 +16,7 @@ struct BringHistoryScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if model.hasStarted { BackButton().padding(.leading, -5).padding(.top, 3) }
-                VStack(alignment: .leading, spacing: -5) { Text("Bring your"); Text("history") }
+                VStack(alignment: .leading, spacing: -5) { Text("Add your"); Text("past travels") }
                     .mbType(.screenTitle).foregroundStyle(MB.Colors.textPrimary)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
@@ -29,9 +29,9 @@ struct BringHistoryScreen: View {
                     .accessibilityHidden(true)
                 row("pin", "Google Maps Timeline", "The file you export from your phone", id: "bring-google") { model.go(.importSteps) }
                 line
-                row("point.topleft.down.to.point.bottomright.curvepath", "Route files", "GPX, KML, GeoJSON or JSON", id: "bring-files") { picksFiles = true }
+                row("point.topleft.down.to.point.bottomright.curvepath", "Routes from other apps", "Files saved from a hiking, running or map app", id: "bring-files") { picksFiles = true }
                 line
-                row("photo", "Photos", isReadingPhotos ? "Looking for places in your photos" : "Places from pictures with a location", id: "bring-photos") { readPhotos() }
+                row("photo", "Photos", isReadingPhotos ? "Looking for places in your photos" : "Places where your pictures were taken", id: "bring-photos") { readPhotos() }
                     .disabled(isReadingPhotos)
                 line
                 row("pencil", "Add by hand", "Old trips and flights you remember", id: "bring-hand") { adds = true }
@@ -102,11 +102,11 @@ struct ImportStepsScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 BackButton().padding(.leading, -5).padding(.top, 3)
-                VStack(alignment: .leading, spacing: -5) { Text("Import"); Text("Timeline") }
+                VStack(alignment: .leading, spacing: -5) { Text("Import"); Text("Google Timeline") }
                     .mbType(.screenTitle).foregroundStyle(MB.Colors.textPrimary)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
-                Text("On the phone that has your Google history:").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                Text("On the phone where you use Google Maps:").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                     .padding(.top, 5)
                 FileDrawing().frame(width: 104, height: 136).frame(maxWidth: .infinity).padding(.top, 20).padding(.bottom, 26)
                 ForEach(steps.indices, id: \.self) { i in
@@ -129,7 +129,7 @@ struct ImportStepsScreen: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Step \(i + 1). \(steps[i].0). \(steps[i].1).")
                 }
-                Text("On Android: Settings, Location, Location services, Timeline, Export Timeline data. Files from Google Takeout work too.")
+                Text("On Android: Settings, Location, Location services, Timeline, Export Timeline data. A file you downloaded with Google Takeout works too.")
                     .mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
                     .padding(.top, 4)
             }
@@ -203,14 +203,14 @@ struct ImportingScreen: View {
             switch job.state {
             case .idle, .working:
                 let share = if case .working(let p) = job.state { p } else { 1.0 }
-                PageTitle(title: "Building your atlas", detail: job.isPhotos ? "Finding the places in your photos." : "Reading \(job.name).")
+                PageTitle(title: "Adding your travels", detail: job.isPhotos ? "Finding the places in your photos." : "Reading \(job.name).")
                 ProgressView(value: share).progressViewStyle(.linear).tint(MB.Colors.accent)
                     .scaleEffect(y: 2.2)
                     .padding(.vertical, MB.Spacing.section)
                     .accessibilityLabel("Import")
                 Text(step(share)).mbType(.body).foregroundStyle(MB.Colors.textPrimary)
                     .contentTransition(.opacity)
-                Text("Everything happens on this iPhone. Your file is not sent anywhere.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                Text("Everything happens on this iPhone. Nothing is sent anywhere.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                     .padding(.top, MB.Spacing.tight)
                 Spacer()
             case .needsDate:
@@ -259,9 +259,9 @@ struct ImportingScreen: View {
 
     private func step(_ share: Double) -> String {
         switch share {
-        case ..<0.5: "Reading your history"
+        case ..<0.5: model.importer.isPhotos ? "Looking through your photos" : "Reading your file"
         case ..<0.72: "Putting journeys together"
-        case ..<0.88: "Taking out jumps and doubles"
+        case ..<0.88: "Fixing mistakes"
         default: "Finding your trips"
         }
     }
@@ -278,7 +278,7 @@ struct AtlasReadyScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 Group {
                     BackButton().padding(.leading, -5).padding(.top, 3)
-                    VStack(alignment: .leading, spacing: -5) { Text("Your atlas"); Text("is ready") }
+                    VStack(alignment: .leading, spacing: -5) { Text("Your travels"); Text("are ready") }
                         .mbType(.screenTitle).foregroundStyle(MB.Colors.textPrimary)
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(.isHeader)
@@ -319,6 +319,14 @@ struct AtlasReadyScreen: View {
                         .accessibilityIdentifier("review")
                         Hairline()
                     }
+                    if atlas.totals.lifetime.estimated > 0 {
+                        VStack(alignment: .leading, spacing: 5) {
+                            RecordedEstimated(sum: atlas.totals.lifetime, text: model.text)
+                            Text("Recorded: your phone followed the way. Estimated: Milebook worked out the part that is not known.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, MB.Spacing.row)
+                    }
                     let fixed = outcome.report.corrected + outcome.report.jumpsRemoved
                     if fixed > 0 {
                         HStack { Text("\(fixed.formatted()) mistakes in the file were corrected.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary); Spacer() }
@@ -330,7 +338,7 @@ struct AtlasReadyScreen: View {
         }
         .coversStatusBar()
         .safeAreaInset(edge: .bottom) {
-            Button("Open my atlas") { model.offerTrackingOrOpen() }
+            Button("See my travels") { model.offerTrackingOrOpen() }
                 .buttonStyle(.main)
                 .accessibilityIdentifier("open-atlas")
                 .padding(.horizontal, MB.Spacing.margin)

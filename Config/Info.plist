@@ -20,7 +20,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>With Always, Milebook notices when you set off and records the whole journey, even when it is closed. Your location stays on this iPhone.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Motion tells a walk from a bike ride or a drive, so each journey gets the right travel mode.</string>
+	<string>Your motion tells Milebook whether you were walking, cycling or driving.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Milebook reads where and when your photos were taken to find places you have been. The photos stay in your library.</string>
 	<key>NSFaceIDUsageDescription</key>
@@ -33,7 +33,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.topografix.gpx</string>
 			<key>UTTypeDescription</key>
-			<string>GPS Exchange Format</string>
+			<string>Route file</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.xml</string>
@@ -50,7 +50,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.google.earth.kml</string>
 			<key>UTTypeDescription</key>
-			<string>KML route</string>
+			<string>Route file</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.xml</string>
@@ -67,7 +67,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>public.geojson</string>
 			<key>UTTypeDescription</key>
-			<string>GeoJSON route</string>
+			<string>Route file</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.json</string>

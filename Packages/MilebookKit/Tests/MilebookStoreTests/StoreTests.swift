@@ -133,7 +133,7 @@ import Testing
         let here = Source(kind: .recordedHere, name: "Recorded here", importedAt: start)
         let outcome = try store.add(raw, from: here, now: start.addingTimeInterval(7200))
         #expect(outcome.report.journeys == 1)
-        #expect(try store.notices().contains { $0.kind == .newState && $0.title == "Colorado is new" })
+        #expect(try store.notices().contains { $0.kind == .newState && $0.title == "First visit to Colorado" })
     }
 
     @Test func heights() throws {

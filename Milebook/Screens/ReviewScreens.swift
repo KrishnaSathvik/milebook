@@ -5,7 +5,7 @@ extension CheckReason {
     var title: String {
         switch self {
         case .missingRoute: "Missing route"
-        case .duplicate: "Possible duplicate"
+        case .duplicate: "Same journey twice?"
         case .distance: "Check distance"
         }
     }
@@ -49,8 +49,8 @@ struct ReviewScreen: View {
                     Spacer()
                     if missing.count > 3 || doubles.count > 3 {
                         MoreMenu {
-                            if !missing.isEmpty { Button("Count all missing routes as estimated", systemImage: "checkmark.circle") { asksEstimates = true } }
-                            if !doubles.isEmpty { Button("Leave out all duplicates", systemImage: "minus.circle") { asksDoubles = true } }
+                            if !missing.isEmpty { Button("Count all missing routes", systemImage: "checkmark.circle") { asksEstimates = true } }
+                            if !doubles.isEmpty { Button("Leave out every second copy", systemImage: "minus.circle") { asksDoubles = true } }
                         }
                     }
                 }
@@ -81,16 +81,16 @@ struct ReviewScreen: View {
         }
         .coversStatusBar()
         .confirmationDialog("Count \(missing.count) missing routes?", isPresented: $asksEstimates, titleVisibility: .visible) {
-            Button("Count them as estimated") {
+            Button("Count them") {
                 let new = missing.map { j in var j = j; j.needsCheck = false; return j }
                 model.perform { try $0.save(journeys: new); try $0.regroup() }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Their miles are worked out from where you were before and after. They are always shown as estimated.") }
-        .confirmationDialog("Leave out \(doubles.count) duplicates?", isPresented: $asksDoubles, titleVisibility: .visible) {
+        } message: { Text("Milebook estimates their miles from where you were before and after.") }
+        .confirmationDialog("Leave out \(doubles.count) second copies?", isPresented: $asksDoubles, titleVisibility: .visible) {
             Button("Leave them out") { model.leaveOut(doubles) }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("The first record of each journey stays. You can bring one back from Left out.") }
+        } message: { Text("One of each stays in your miles. The others wait under Left out, in case you want them back.") }
     }
 
     private var emptyTitle: String {
@@ -136,8 +136,8 @@ struct ReviewScreen: View {
     private func name(_ l: Atlas.ReviewList) -> String {
         switch l {
         case .all: "All"
-        case .uncertain: "Uncertain"
-        case .confirmed: "Confirmed"
+        case .uncertain: "To check"
+        case .confirmed: "Checked"
         case .leftOut: "Left out"
         }
     }
@@ -181,7 +181,7 @@ private struct ReviewCard: View {
         let j = journey, text = model.text
         switch j.checkReason {
         case .missingRoute: return "\(text.short(j.distance.total)) estimated"
-        case .duplicate where j.needsCheck: return "\(text.short(j.distance.total)) \(j.checkDetail?.contains("phones") == true ? "on each phone" : "in both records")"
+        case .duplicate where j.needsCheck: return "\(text.short(j.distance.total)), saved twice"
         case .distance where j.needsCheck: return "\(text.short(j.originalMeters ?? j.distance.total)) recorded"
         default: return text.withKind(j.distance)
         }
@@ -231,7 +231,7 @@ struct CheckScreen: View {
                     model.count(j, meters: value * model.text.unit.meters, typed: true, mode: mode)
                     dismiss()
                 }
-            } message: { Text("It is saved as estimated.") }
+            } message: { Text("Milebook marks it as estimated.") }
         } else {
             TitledPage(title: "This journey is gone", detail: "It was removed from your travels.") { EmptyView() }
         }
@@ -254,8 +254,8 @@ struct CheckScreen: View {
         if let detail = j.checkDetail, reason != .missingRoute { return detail }
         switch reason {
         case .missingRoute: return "You were at one place and later at the other, and nothing was recorded in between."
-        case .duplicate: return "Another record has the same journey at the same time. Counting both would double the miles."
-        case .distance: return "The distance in the file doesn't fit the route."
+        case .duplicate: return "This journey was saved twice. Counting both would double its miles."
+        case .distance: return "The saved distance doesn't match the route on the map."
         }
     }
 
@@ -387,7 +387,7 @@ extension TravelMode {
         }
     }
 
-    var shortName: String { self == .motorcycle ? "Moto" : name }
+    var shortName: String { self == .motorcycle ? "Motorbike" : name }
 
     var symbol: String {
         switch self {
