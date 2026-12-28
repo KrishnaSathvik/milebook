@@ -91,7 +91,7 @@ jobs:
           swift run --package-path Packages/MilebookKit makehistory 800 iphone /tmp/milebook-test/Timeline.json
           only=$(sed -nE 's/.*\[only ([^]]+)\].*/\1/p' <<< "$MESSAGE" | head -1)
           xcodebuild test-without-building -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
-            ${only:+-only-testing:MilebookUITests/FirstLaunchTests/$only} -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed" | tail -60
+            ${only:+-only-testing:MilebookUITests/FirstLaunchTests/$only -test-iterations 4} -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed" | tail -60
       - name: Why it crashed, if it did
         if: failure() && inputs.what == 'tests'
         run: python3 scripts/crash.py ~/Library/Logs/DiagnosticReports

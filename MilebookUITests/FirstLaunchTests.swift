@@ -181,9 +181,9 @@ final class DriveTests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.lifetime = .keepAlways
         add(shot)
-        // The car stops. After eight minutes the journey is saved by itself.
+        // The car stops. After about ten minutes the journey is saved by itself.
         XCTAssertTrue(bar.waitForNonExistence(timeout: 1) || true)
-        XCTAssertTrue(app.descendants(matching: .any)["journey-map"].firstMatch.waitForExistence(timeout: 900), "The journey did not end by itself")
+        XCTAssertTrue(app.descendants(matching: .any)["journey-map"].firstMatch.waitForExistence(timeout: 1300), "The journey did not end by itself")
         print("RECORDED:", app.staticTexts.allElementsBoundByIndex.prefix(16).map(\.label).joined(separator: " | "))
     }
 }

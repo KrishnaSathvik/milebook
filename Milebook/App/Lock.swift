@@ -18,6 +18,10 @@ import SwiftUI
     }
 
     static func ask(_ reason: String) async -> Bool {
+        #if DEBUG
+        // The simulator would show a passcode page that a test can't answer.
+        if AppSettings.shared.isTesting { return true }
+        #endif
         let context = LAContext()
         // A phone without a passcode has nothing to ask for, and must not lock its owner out.
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return true }

@@ -34,13 +34,15 @@ import UserNotifications
     @ObservationIgnored private var lastActivity: (mode: TravelMode, since: Date)?
     @ObservationIgnored private var unsaved = 0
     @ObservationIgnored private var isSample = false
+    /// Faster than a slow walk when the phone last knew its place.
+    private var wasMoving = false
     @ObservationIgnored private var asksForAlways = false
 
     var isRecording: Bool { recorder.isMoving }
     var isPaused: Bool { recorder.isPaused }
     var isOn: Bool { AppSettings.shared.tracks }
-    /// No position for a while: a tunnel, a garage, a plane.
-    var hasNoSignal: Bool { isRecording && !isPaused && !isSample && now.timeIntervalSince(latest?.time ?? recorder.startedAt ?? now) > 90 }
+    /// No position for a while, although you were moving: a tunnel, a garage, a plane. Waiting at a light is not that.
+    var hasNoSignal: Bool { isRecording && !isPaused && !isSample && wasMoving && now.timeIntervalSince(latest?.time ?? recorder.startedAt ?? now) > 90 }
     var seconds: TimeInterval { recorder.seconds(now: now) }
 
     init() {
@@ -105,6 +107,8 @@ import UserNotifications
         guard !isSample, !isPrecise, permission == .always || permission == .whileOpen else { return }
         isPrecise = true
         manager.desiredAccuracy = kCLLocationAccuracyBest
+        // Every position, also while standing still: that is how the end of a journey is noticed.
+        manager.distanceFilter = kCLDistanceFilterNone
         // Without the "always" permission this keeps a journey going while the phone is in a pocket, with the blue sign at the top.
         manager.allowsBackgroundLocationUpdates = true
         manager.showsBackgroundLocationIndicator = permission == .whileOpen
@@ -120,6 +124,7 @@ import UserNotifications
     /// GPS off. A circle around this spot wakes the app when you leave it.
     private func rest() {
         manager.stopUpdatingLocation()
+        manager.distanceFilter = 10
         manager.allowsBackgroundLocationUpdates = false
         motion.stopActivityUpdates()
         clock?.invalidate()
@@ -183,7 +188,7 @@ import UserNotifications
         guard !isSample else { return }
         for l in locations.sorted(by: { $0.timestamp < $1.timestamp }) where l.horizontalAccuracy >= 0 && abs(l.timestamp.timeIntervalSinceNow) < 600 {
             let s = Sample(l.timestamp, Coordinate(l.coordinate.latitude, l.coordinate.longitude), accuracy: l.horizontalAccuracy, altitude: l.verticalAccuracy > 0 ? l.altitude : nil)
-            if l.horizontalAccuracy <= 200 { latest = s }
+            if l.horizontalAccuracy <= 200 { latest = s; wasMoving = l.speed > 0.7 }
             if startsAtNext, l.horizontalAccuracy <= 100 { recorder.start(at: s); startsAtNext = false; save(); continue }
             // Without automatic tracking only a journey that was started by hand is recorded.
             guard isOn || isRecording else { continue }
