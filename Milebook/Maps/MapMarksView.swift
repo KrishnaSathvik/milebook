@@ -81,7 +81,7 @@ final class MapMarksView: UIView {
         for (order, choice) in choices.enumerated() {
             let r = choice.0
             var cost = Double(order) * 0.4
-            cost += Double(linePoints.filter { r.insetBy(dx: -3, dy: -2).contains($0) }.count) * 1.5
+            cost += Double(linePoints.filter { r.insetBy(dx: -3, dy: -2).contains($0) }.count) * 0.8
             for t in taken where t.intersects(r) {
                 let shared = t.intersection(r)
                 cost += 12 + shared.width * shared.height / 20

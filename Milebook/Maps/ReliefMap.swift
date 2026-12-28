@@ -147,8 +147,8 @@ final class ReliefMapView: UIView, MLNMapViewDelegate {
         }
         marks.stops = stops.map { .init(name: $0.name, point: point($0.coordinate), isCurrent: $0.isCurrent && current == nil) }
         marks.moving = current.map(point)
-        // Every tenth point is plenty for keeping names off the line.
-        marks.linePoints = route.flatMap(\.points).enumerated().compactMap { $0.offset % 10 == 0 ? point($0.element) : nil }
+        // Every third point is plenty for keeping names off the line.
+        marks.linePoints = route.flatMap(\.points).enumerated().compactMap { $0.offset % 3 == 0 ? point($0.element) : nil }
         marks.metersPerPoint = map.metersPerPoint(atLatitude: map.centerCoordinate.latitude)
         marks.setNeedsDisplay()
     }
