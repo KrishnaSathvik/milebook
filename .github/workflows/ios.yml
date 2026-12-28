@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        mac: [macos-15, macos-26, macos-latest]
+        # The Intel Mac is slow, but it has a line of its own. It only helps with building and pictures.
+        mac: ${{ fromJSON(contains(github.event.head_commit.message, '[pictures]') && '["macos-15","macos-26","macos-latest","macos-15-intel","macos-26-intel"]' || '["macos-15","macos-26","macos-latest"]') }}
     timeout-minutes: 100
     env:
       MESSAGE: ${{ github.event.head_commit.message }}
