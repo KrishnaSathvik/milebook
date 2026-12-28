@@ -358,11 +358,9 @@ struct EntrySheet: View {
 
     /// Trips around that day first, then the newest.
     private var nearTrips: [Trip] {
-        let day = entry.day
-        return Array(model.atlas.trips.sorted { a, b in
-            func far(_ t: Trip) -> Int { model.atlas.journeys(in: t.id).first.map { abs($0.day.number - day.number) } ?? .max }
-            return far(a) < far(b)
-        }.prefix(12))
+        let day = entry.day, atlas = model.atlas
+        let far = atlas.trips.map { t in (trip: t, days: atlas.journeys(in: t.id).first.map { abs($0.day.number - day.number) } ?? .max) }
+        return far.sorted { $0.days < $1.days }.prefix(12).map(\.trip)
     }
 
     private var photo: some View {

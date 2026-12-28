@@ -41,7 +41,7 @@ jobs:
         run: |
           xcodebuild build-for-testing -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
             -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES SWIFT_OPTIMIZATION_LEVEL=-O CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
-            || { grep -E "error:" -A3 build.log | grep -vE '^--$' | awk '!seen[$0]++' | head -400; exit 1; }
+            || { grep -E "error:" -A3 build.log | grep -vE '^--$' | awk '!seen[$0]++' | head -400; grep -E "warning:.*(actor|isolat|Sendable)" build.log | sort -u | head -5; exit 1; }
           grep -E "/milebook/(Milebook|Packages).*warning:" build.log | sort -u | head -30 || true
           xcrun simctl bootstatus "$SIM" -b > /dev/null
       - name: Pictures of every screen

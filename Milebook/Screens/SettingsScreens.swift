@@ -113,7 +113,7 @@ struct SettingsScreen: View {
         Binding { value.wrappedValue } set: { on in
             value.wrappedValue = on
             Task {
-                if on, !(await Reminders.ask()) { notificationsDenied = true }
+                if on { let isAllowed = await Reminders.ask(); if !isAllowed { notificationsDenied = true } }
                 await Reminders.plan(model)
             }
         }
@@ -121,7 +121,8 @@ struct SettingsScreen: View {
 
     private func check() async {
         let s = model.settings
-        notificationsDenied = (s.tellsJourneys || s.tellsMemories) && !(await Reminders.isAllowed())
+        let isAllowed = await Reminders.isAllowed()
+        notificationsDenied = (s.tellsJourneys || s.tellsMemories) && !isAllowed
         #if DEBUG
         if s.isTesting, UserDefaults.standard.bool(forKey: "mbDenied") { notificationsDenied = true }
         #endif
