@@ -34,7 +34,7 @@ struct ReliefMap: UIViewRepresentable {
     static func dismantleUIView(_ view: ReliefMapView, coordinator: ()) { view.stopPlaying() }
 }
 
-final class ReliefMapView: UIView, @preconcurrency MLNMapViewDelegate {
+final class ReliefMapView: UIView, MLNMapViewDelegate {
     private let map: MLNMapView
     private let marks = MapMarksView()
     private var route: [RoutePiece] = []
