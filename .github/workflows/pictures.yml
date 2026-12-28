@@ -1,0 +1,21 @@
+name: Read pictures
+# Prints the pictures of an earlier run as text in the log. Change RUN to pick the run.
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/pictures.yml"]
+permissions:
+  actions: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: { GH_TOKEN: "${{ github.token }}", RUN: "52336083999" }
+    steps:
+      - run: |
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -D all
+          mkdir s && find all -name '*.png' -o -name '*.txt' | xargs -I{} cp {} s/ && cd s
+          python3 -m pip install -q pillow && python3 -c "
+          import glob; from PIL import Image
+          for f in glob.glob('*.png'): Image.open(f).convert('RGB').save(f[:-3]+'jpg', quality=86)"
+          tar -cf - *.jpg *.txt | base64 -w 3000 | sed 's/^/SHOT:/'
