@@ -9,6 +9,10 @@ public struct ImportOutcome: Hashable, Sendable {
     public var trips: Int
     public var newCountries: Int
     public var newStates: Int
+
+    public init(report: ImportReport, sourceID: UUID, trips: Int, newCountries: Int, newStates: Int) {
+        (self.report, self.sourceID, self.trips, self.newCountries, self.newStates) = (report, sourceID, trips, newCountries, newStates)
+    }
 }
 
 extension TravelStore {
