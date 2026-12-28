@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       mac: { type: string, required: true }
-      # pictures, tests or drive
+      # pictures, tests, drive or release
       what: { type: string, required: true }
 permissions:
   contents: read
@@ -33,6 +33,7 @@ jobs:
         if: inputs.what == 'tests'
         run: set -o pipefail; swift test --package-path Packages/MilebookKit 2>&1 | grep -vE '^\[|◇' | tail -90
       - name: Build
+        if: inputs.what != 'release'
         run: |
           xcodebuild build-for-testing -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
             -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES -showBuildTimingSummary \
@@ -41,8 +42,20 @@ jobs:
           sed -n '/Build Timing Summary/,$p' build.log | head -12
           grep -E "/milebook/(Milebook|Packages).*warning:" build.log | sort -u | head -30 || true
           xcrun simctl bootstatus "$SIM" -b > /dev/null
+      - name: Build it the way it goes to TestFlight, without signing
+        if: inputs.what == 'release'
+        run: |
+          xcodebuild archive -project Milebook.xcodeproj -scheme Milebook -configuration Release -destination "generic/platform=iOS" \
+            -archivePath release/Milebook -derivedDataPath build-release CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            || { grep -E "error:" -A3 build.log | awk '!seen[$0]++' | head -100; exit 1; }
+          app=release/Milebook.xcarchive/Products/Applications/Milebook.app
+          du -sh $app; du -sh $app/* | sort -h | tail -12
+          plutil -p $app/Info.plist
+          ls $app/PrivacyInfo.xcprivacy
+          # Test switches must not be in the app people get.
+          ! strings $app/Milebook | grep -E '^mb(Reset|Open|Sheet|Fill|File|Denied)$'
       - uses: actions/cache/save@v4
-        if: always()
+        if: always() && inputs.what != 'release'
         with:
           path: build
           key: build-${{ inputs.mac }}-${{ github.sha }}

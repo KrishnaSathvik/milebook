@@ -65,7 +65,7 @@ struct PassportScreen: View {
 /// The edge of a stamp: small round bites, the same distance apart on every side.
 struct StampShape: Shape {
     func path(in rect: CGRect) -> Path {
-        let r = rect.width / 66, across = 16, down = Int((Double(across) * rect.height / rect.width).rounded())
+        let r = rect.width / 59, across = 16, down = Int((Double(across) * rect.height / rect.width).rounded())
         var p = Path()
         p.move(to: rect.origin)
         func side(_ from: CGPoint, _ to: CGPoint, _ n: Int, _ angle: Double) {
@@ -94,7 +94,7 @@ struct ParkStamp: View {
         GeometryReader { space in
             let w = space.size.width, h = space.size.height
             ZStack {
-                StampShape().fill(MB.Colors.stampPaper).shadow(color: .black.opacity(0.16), radius: 2.5, y: 1.5)
+                StampShape().fill(MB.Colors.stampPaper).shadow(color: .black.opacity(0.22), radius: 1.2, y: 1)
                 // Frame, picture and lettering at the same places on every stamp.
                 Rectangle().stroke(MB.Colors.stampInk, lineWidth: w * 0.0085).frame(width: w * 0.887, height: h * 0.909).position(x: w * 0.5, y: h * 0.4999)
                 Rectangle().stroke(MB.Colors.stampInk, lineWidth: w * 0.0033).frame(width: w * 0.8535, height: h * 0.8816).position(x: w * 0.5, y: h * 0.4999)
@@ -216,7 +216,7 @@ struct StatesScreen: View {
             map(visited, passed)
             HStack(spacing: 24) {
                 legend(MB.Colors.regionVisited, "Visited \(visited.count)")
-                if !passed.isEmpty { legend(MB.Colors.regionPassed, "Passed through \(passed.count)") }
+                if !passed.isEmpty { legend(MB.Colors.regionPassed, "Passed through \(passed.count)", isStriped: true) }
             }
             .padding(.top, 22).padding(.bottom, 20)
             if counts.states.isEmpty {
@@ -265,8 +265,8 @@ struct StatesScreen: View {
         .padding(.horizontal, -4)
     }
 
-    private func legend(_ color: Color, _ text: String) -> some View {
-        HStack(spacing: 8) { RoundedRectangle(cornerRadius: 3.5).fill(color).frame(width: 14, height: 14); Text(text).mbType(.label).foregroundStyle(MB.Colors.textPrimary) }
+    private func legend(_ color: Color, _ text: String, isStriped: Bool = false) -> some View {
+        HStack(spacing: 8) { RoundedRectangle(cornerRadius: 3.5).fill(color).frame(width: 14, height: 14).overlay { if isStriped { Stripes().opacity(0.22).clipShape(RoundedRectangle(cornerRadius: 3.5)) } }; Text(text).mbType(.label).foregroundStyle(MB.Colors.textPrimary) }
             .accessibilityElement(children: .combine)
     }
 
@@ -318,7 +318,7 @@ struct PlacesScreen: View {
                     HStack(spacing: MB.Spacing.row) {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(r.title).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
-                            Text(r.detail).mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
+                            Text(r.detail).mbType(.caption, maxLines: list == .airports ? 1 : nil).foregroundStyle(MB.Colors.textSecondary)
                         }
                         .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
@@ -372,7 +372,7 @@ struct PlacesScreen: View {
         case .states: return c.states.map { Row(id: $0.code, title: Geography.shared.states.name($0.code) ?? $0.code, detail: "First visit \(shortDate($0.first))", value: days($0.days), spot: .state($0.code)) }
         case .cities: return c.cities.map { Row(id: $0.id, title: $0.name, detail: area($0), value: days($0.days), spot: .city($0)) }
         case .parks: return c.parks.map { Row(id: $0.code, title: $0.code, detail: "First visit \(shortDate($0.first))", value: days($0.days), spot: .park($0.code)) }
-        case .airports: return c.airports.map { a in Row(id: a.code, title: a.code, detail: Geography.shared.airport(a.code).map { "\($0.name), \($0.city)" } ?? "", value: days(a.days), spot: .airport(a.code)) }
+        case .airports: return c.airports.map { a in Row(id: a.code, title: a.code, detail: Geography.shared.airport(a.code).map { $0.name.localizedStandardContains($0.city) ? $0.name : "\($0.city), \($0.name)" } ?? "", value: days(a.days), spot: .airport(a.code)) }
         }
     }
 }

@@ -62,6 +62,7 @@ public struct ExampleData: Sendable {
         addColorado(file.coloradoLegs)
         let flown = addFlights()
         addOtherTrips(file)
+        addTripVisits()
         addEverydayMiles(flown: flown)
         addMilesOf2026(file.days2026)
         addReview(file.review)
@@ -191,6 +192,17 @@ public struct ExampleData: Sendable {
                                                          photo: "example-bixby-bridge")]
     }
 
+    /// The trips by train and along the coast stop somewhere too.
+    private mutating func addTripVisits() {
+        for (n, j) in journeys.enumerated() where j.tripID != nil && j.tripID != Self.coloradoTripID {
+            for (k, id) in [j.fromPlaceID, j.toPlaceID].enumerated() {
+                guard let id else { continue }
+                let time = k == 0 ? j.startedAt : j.endedAt
+                visits.append(Visit(id: Self.id(4, 900 + n * 2 + k), placeID: id, sourceID: source.id, arrivedAt: time, leftAt: time, timeZone: j.timeZone, arrivedBy: j.mode))
+            }
+        }
+    }
+
     // MARK: Flights
 
     /// Real airports, shortest paths. Returns the miles flown per year, in meters.
@@ -212,9 +224,9 @@ public struct ExampleData: Sendable {
             byCode[a.0] = place
         }
         let flights: [(year: Int, month: Int, from: String, to: String, recorded: Bool)] = [
-            (2014, 10, "DEN", "JFK", true), (2015, 9, "DEN", "MEX", true), (2016, 9, "JFK", "LHR", true),
-            (2016, 9, "LHR", "FCO", true), (2017, 3, "DEN", "MIA", true), (2018, 6, "SEA", "ANC", false),
-            (2018, 6, "DEN", "SEA", true), (2019, 9, "SFO", "NRT", false), (2019, 9, "NRT", "BKK", false),
+            (2014, 10, "DEN", "JFK", false), (2015, 9, "DEN", "MEX", true), (2016, 9, "JFK", "LHR", true),
+            (2016, 9, "LHR", "FCO", false), (2017, 3, "DEN", "MIA", true), (2018, 6, "SEA", "ANC", false),
+            (2018, 6, "DEN", "SEA", true), (2019, 9, "SFO", "NRT", true), (2019, 9, "NRT", "BKK", true),
             (2022, 9, "JFK", "KEF", true), (2023, 11, "SFO", "HNL", true), (2023, 11, "DEN", "SFO", true),
         ]
         var flown: [Int: DistanceSum] = [:]
@@ -252,8 +264,11 @@ public struct ExampleData: Sendable {
             (year: year, rest: Self.milesByYear[year]! * Self.mile - (flown[year]?.total ?? 0))
         }
         let estimatedBefore2026 = (26_266.0 - 554) * Self.mile
-        let share = (estimatedBefore2026 - flown.values.reduce(0) { $0 + $1.estimated }) / years.reduce(0) { $0 + $1.rest }
+        // More was worked out in the early years, when phones recorded less.
+        let weights: [Int: Double] = [2015: 2900, 2016: 640, 2017: 3100, 2018: 500, 2019: 1700, 2020: 595, 2021: 1275, 2022: 2300, 2023: 1960, 2024: 1530, 2025: 1190]
+        let scale = (estimatedBefore2026 - flown.values.reduce(0) { $0 + $1.estimated }) / weights.values.reduce(0, +)
         for (year, rest) in years {
+            let share = min((weights[year] ?? 0) * scale / max(rest, 1), 1)
             for week in 0..<52 {
                 let miles = rest / 52
                 add(.car, Self.date(year, 1, 2).addingTimeInterval(Double(week) * 7 * 86_400), hours: miles / 70_000,

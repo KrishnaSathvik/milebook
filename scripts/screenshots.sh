@@ -26,12 +26,10 @@ rm -f "$out/warmup.png"
 # name, seconds, what to open
 plain="home 4 home
 map 8 map
-timeline 6 day
 insights 4 insights
 trips 5 trips
 trip 9 trip
 journey 11 journey
-replay 10 replay
 replay-trip 9 replaytrip
 flight 7 flight
 alltime 4 alltime
@@ -71,6 +69,8 @@ for look in light dark; do
   shot "tracking-$look" $look 4 -mbOpen tracking
   shot "home-empty-$look" $look 4 "${new[@]}"
   while read -r name wait screen; do shot "$name-$look" $look "$wait" "${mine[@]}" -mbOpen "$screen"; done <<< "$plain"
+  shot "timeline-$look" $look 7 "${mine[@]}" -mbToday 2026-08-08 -mbOpen timeline
+  shot "replay-$look" $look 10 "${mine[@]}" -mbShare 0.604 -mbOpen replay
   shot "memories-$look" $look 4 "${mine[@]}" -mbToday 2026-06-02 -mbOpen memories
   for p in 1 2 3 4 5; do shot "recap-$p-$look" $look 9 "${mine[@]}" -mbOpen recap -mbPage $p; done
   shot "add-journey-$look" $look 9 "${mine[@]}" -mbSheet journey -mbFill YES

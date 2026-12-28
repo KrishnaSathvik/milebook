@@ -25,7 +25,7 @@ enum MapStyle {
             }
             for (index, file) in roads.enumerated() {
                 sources["roads\(index)"] = ["type": "geojson", "data": file.absoluteString]
-                layers.append(["id": "roads\(index)", "type": "line", "source": "roads\(index)",
+                layers.append(["id": "roads\(index)", "type": "line", "source": "roads\(index)", "minzoom": 4.4,
                                "layout": ["line-cap": "round", "line-join": "round"],
                                "paint": ["line-color": color(MB.Colors.mapRoad), "line-opacity": 0.6,
                                          // Main roads only fit the land roughly, so they fade out close up.

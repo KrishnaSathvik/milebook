@@ -98,7 +98,7 @@ struct RecapScreen: View {
     // MARK: The pages
 
     private func bigYear(_ y: Int) -> some View {
-        Text(String(y)).mbType(.recapYear, maxLines: 1).minimumScaleFactor(0.5).padding(.horizontal, 20).accessibilityAddTraits(.isHeader)
+        Text(String(y)).mbType(.recapYear, maxLines: 1).padding(.horizontal, -8).accessibilityAddTraits(.isHeader)
     }
 
     private func opening(_ r: Recap) -> some View {
@@ -116,7 +116,7 @@ struct RecapScreen: View {
     /// The drawn page.
     private func miles(_ r: Recap) -> some View {
         VStack(spacing: 0) {
-            bigYear(r.year).padding(.top, 12)
+            bigYear(r.year).padding(.top, 38)
             Text(model.text.text(r.distance.total)).mbType(.recapMiles, maxLines: 1).minimumScaleFactor(0.6).padding(.top, -14)
             let p = model.text.parts(r.distance)
             Text(p.estimated == 0 ? "All recorded" : p.recorded == 0 ? "All estimated" : "\(p.recorded.formatted()) recorded, \(p.estimated.formatted()) estimated").mbType(.memoryCaption, maxLines: 1).minimumScaleFactor(0.7).padding(.top, 3)
@@ -129,7 +129,7 @@ struct RecapScreen: View {
 
     private var terrain: some View {
         GeometryReader { space in
-            let full = space.size.height, h = full - 340
+            let full = space.size.height, h = full - 322
             if let land, h > 100 {
                 ZStack(alignment: .topLeading) {
                     if let lines = land.lines { Image(uiImage: lines).resizable().frame(width: space.size.width, height: h) }
@@ -175,7 +175,7 @@ struct RecapScreen: View {
             if let j = r.longest {
                 Text("The longest journey").mbType(.memoryCaption).opacity(0.85)
                 Text(model.atlas.title(j)).mbType(.memoryPlace)
-                Text(model.text.text(j.distance.total)).mbType(.recapMiles, maxLines: 1).minimumScaleFactor(0.6).padding(.top, -4)
+                Text(model.text.text(j.distance.total)).mbType(.recapMiles, maxLines: 1).padding(.top, 4)
             }
             Rectangle().fill(.white.opacity(0.35)).frame(height: 1).padding(.vertical, 20)
             if let m = r.busiestMonth {
@@ -236,7 +236,7 @@ struct RecapScreen: View {
         let ground = detail.legs.filter { $0.journey.mode != .plane && !$0.journey.leftOut }, legs = ground.isEmpty ? detail.legs : ground
         let route = Sharing.hide(legs.flatMap(\.route), near: secret), points = route.flatMap(\.points), stops = Sharing.hide(legs.compactMap(\.to), secret).map(\.coordinate)
         guard points.count > 1, let area = TerrainView.area(of: points) else { return }
-        let grid = AppSettings.shared.loadsMaps ? await Heights.grid(area) : nil
+        let grid = AppSettings.shared.loadsMaps ? await Heights.grid(area, side: 900) : nil
         let made = await Task.detached(priority: .userInitiated) { () -> Land in
             let w = 786, h = 1000
             // Without a connection the way is still there, over empty land.

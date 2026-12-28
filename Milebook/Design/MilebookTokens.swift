@@ -273,6 +273,8 @@ extension MB.TypeToken {
     static let totalMiles = MB.TypeToken(face: .sans, size: 44, weight: 800, tracking: -1.7, lineSpacing: 0, scalesWith: .largeTitle, staysOnOneLine: true)
     /// SEA, ANC.
     static let airportCode = MB.TypeToken(face: .sans, size: 66, weight: 800, tracking: -2.8, lineSpacing: 0, scalesWith: .largeTitle, staysOnOneLine: true)
+    /// Miles of a year, and of all time, over a chart.
+    static let yearMiles = MB.TypeToken(face: .sans, size: 50, weight: 800, tracking: -3, lineSpacing: 0, scalesWith: .largeTitle, staysOnOneLine: true)
     /// Title of a screen.
     static let screenTitle = MB.TypeToken(face: .sans, size: 42, weight: 800, tracking: -1.6, lineSpacing: 0, scalesWith: .largeTitle, staysOnOneLine: false)
     /// Trip name over its photo.
@@ -358,8 +360,9 @@ private struct TypeTokenModifier: ViewModifier {
             .font(token.font(size: size))
             .tracking(token.tracking * growth)
             .lineSpacing(token.lineSpacing * growth)
-            .lineLimit(maxLines)
-            .minimumScaleFactor(token.staysOnOneLine ? 0.4 : (maxLines == nil ? 1 : 0.6))
+            // Without a number here, a limit set around the text still counts.
+            .transformEnvironment(\.lineLimit) { if let maxLines { $0 = maxLines } }
+            .transformEnvironment(\.minimumScaleFactor) { if token.staysOnOneLine { $0 = 0.4 } else if maxLines != nil { $0 = 0.6 } }
     }
 }
 

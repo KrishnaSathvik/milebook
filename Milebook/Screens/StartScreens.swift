@@ -27,7 +27,7 @@ struct BringHistoryScreen: View {
                     .padding(.leading, 13).padding(.trailing, -6)
                     .padding(.top, 14).padding(.bottom, 6)
                     .accessibilityHidden(true)
-                row("mappin.and.ellipse", "Google Maps Timeline", "The file you export from your phone", id: "bring-google") { model.go(.importSteps) }
+                row("pin", "Google Maps Timeline", "The file you export from your phone", id: "bring-google") { model.go(.importSteps) }
                 line
                 row("point.topleft.down.to.point.bottomright.curvepath", "Route files", "GPX, KML, GeoJSON or JSON", id: "bring-files") { picksFiles = true }
                 line

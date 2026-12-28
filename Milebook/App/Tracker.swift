@@ -102,7 +102,7 @@ import UserNotifications
     }
 
     private func goPrecise() {
-        guard !isPrecise, permission == .always || permission == .whileOpen else { return }
+        guard !isSample, !isPrecise, permission == .always || permission == .whileOpen else { return }
         isPrecise = true
         manager.desiredAccuracy = kCLLocationAccuracyBest
         // Without the "always" permission this keeps a journey going while the phone is in a pocket, with the blue sign at the top.

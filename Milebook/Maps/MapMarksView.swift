@@ -19,6 +19,7 @@ final class MapMarksView: UIView {
     var covered = UIEdgeInsets.zero
     /// Mountains with their heights.
     var peaks: [Stop] = []
+    var peakLimit = 2
     var signs: [(sign: RoadSign, point: CGPoint)] = []
     /// Where a flight is halfway, and which way it goes there.
     var plane: (point: CGPoint, angle: CGFloat)?
@@ -66,13 +67,16 @@ final class MapMarksView: UIView {
         for stop in stops.sorted(by: { ($0.isCurrent ? 1 : 0, abs($0.point.x - middle.x)) > ($1.isCurrent ? 1 : 0, abs($1.point.x - middle.x)) }) {
             if let place = name(stop, avoiding: taken) { taken.append(place) }
         }
-        for peak in peaks { if let place = mountain(peak, avoiding: taken) { taken.append(place) } }
+        var mountains = 0
+        for peak in peaks where mountains < peakLimit { if let place = mountain(peak, avoiding: taken) { taken.append(place); mountains += 1 } }
+        let creditRect = credit.map { text in
+            let size = measure(text, font(9, .medium))
+            return CGRect(x: bounds.width - covered.right - size.width - 8, y: bounds.height - covered.bottom - size.height - 4, width: size.width, height: size.height)
+        }
+        if let creditRect { taken.append(creditRect.insetBy(dx: -4, dy: -3)) }
         scaleBar(context, avoiding: taken)
         if let moving { if usesPin { drawPin(context, moving) } else { currentDot(context, moving) } }
-        if let credit {
-            let small = font(9, .medium), size = measure(credit, small)
-            halo(credit, small, in: CGRect(x: bounds.width - covered.right - size.width - 8, y: bounds.height - covered.bottom - size.height - 4, width: size.width, height: size.height), .right)
-        }
+        if let credit, let creditRect { halo(credit, font(9, .medium), in: creditRect, .right) }
     }
 
     private func color(_ c: Color) -> UIColor { UIColor(c).resolvedColor(with: traitCollection) }
@@ -197,14 +201,13 @@ final class MapMarksView: UIView {
 
     private func name(_ stop: Stop, avoiding taken: [CGRect]) -> CGRect? {
         guard !stop.name.isEmpty else { return nil }
-        let isLong = stop.name.count > 12 && stop.detail == nil
-        let text = (isLong ? broken(stop.name) : stop.name) + (stop.detail.map { "\n" + $0 } ?? "")
-        let size = stop.isCurrent ? font(15, .bold) : font(13, .bold)
-        let gap: CGFloat = stop.isCurrent ? 11 : 9.5
-
-        var best: (cost: Double, rect: CGRect, align: NSTextAlignment)?
+        let size = stop.isCurrent ? font(15, .bold) : font(stops.count > 4 ? 13 : 14.5, .bold)
+        let gap: CGFloat = stop.isCurrent ? 11 : 9.5, p = stop.point
+        var best: (cost: Double, rect: CGRect, align: NSTextAlignment, text: String)?
+        // A long name may go on two lines where that keeps it off the route.
+        for (extra, words) in [(0.0, stop.name)] + (stop.name.count > 12 && stop.detail == nil && stop.name.contains(" ") ? [(1.0, broken(stop.name))] : []) {
+        let text = words + (stop.detail.map { "\n" + $0 } ?? "")
         let box = measure(text, size)
-        let p = stop.point
         let choices: [(CGRect, NSTextAlignment)] = [
             (CGRect(x: p.x + gap, y: p.y - box.height / 2, width: box.width, height: box.height), .left),
             (CGRect(x: p.x - gap - box.width, y: p.y - box.height / 2, width: box.width, height: box.height), .right),
@@ -217,7 +220,7 @@ final class MapMarksView: UIView {
         ]
         for (order, choice) in choices.enumerated() {
             let r = choice.0
-            var cost = Double(order) * 0.4
+            var cost = Double(order) * 0.4 + extra
             cost += Double(linePoints.filter { r.insetBy(dx: -3, dy: -2).contains($0) }.count) * 0.8
             for t in taken where t.intersects(r) {
                 let shared = t.intersection(r)
@@ -225,10 +228,11 @@ final class MapMarksView: UIView {
             }
             let inside = bounds.insetBy(dx: 6, dy: 4)
             if !inside.contains(r) { cost += 60 }
-            if best == nil || cost < best!.cost { best = (cost, r, choice.1) }
+            if best == nil || cost < best!.cost { best = (cost, r, choice.1, text) }
+        }
         }
         guard let best, bounds.insetBy(dx: -20, dy: -20).contains(p), best.cost < 70 else { return nil }
-        halo(text, size, in: best.rect, best.align)
+        halo(best.text, size, in: best.rect, best.align)
         return best.rect
     }
 

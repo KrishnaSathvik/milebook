@@ -104,7 +104,7 @@ private struct GroundView: View {
                     }
                 }
                 .padding(.horizontal, 13).padding(.top, 3)
-                PageTitle(title: title, detail: model.when(j)).padding(.horizontal, 18).padding(.top, 1).padding(.bottom, 15)
+                PageTitle(title: title, detail: model.when(j), gap: -1).padding(.horizontal, 18).padding(.top, 1).padding(.bottom, 13)
                 if !route.isEmpty { map(route, title) }
                 VStack(alignment: .leading, spacing: 0) {
                     numbers
@@ -112,6 +112,7 @@ private struct GroundView: View {
                     Hairline()
                     if let profile { elevation(profile) } else if !isFlat && !route.isEmpty { waiting }
                     ends
+                    if let profile { Hairline(); climb(profile) }
                     details
                 }
                 .padding(.horizontal, 18)
@@ -153,8 +154,8 @@ private struct GroundView: View {
         .foregroundStyle(MB.Colors.textPrimary)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .padding(.top, 9)
-        .padding(.bottom, 8)
+        .padding(.top, 13)
+        .padding(.bottom, 1)
     }
 
     private var checkRow: some View {
@@ -183,7 +184,7 @@ private struct GroundView: View {
                 Spacer()
                 Text(text.unit == .miles ? "Feet" : "Meters").mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
             }
-            .padding(.top, 11).padding(.bottom, 24)
+            .padding(.top, 11).padding(.bottom, 16)
             HStack(spacing: 8) {
                 GeometryReader { space in
                     ForEach(ticks, id: \.self) { t in
@@ -210,26 +211,26 @@ private struct GroundView: View {
             .frame(height: 104)
             HStack {
                 Text("0 \(text.unit.symbol)")
-                if total >= 40 { ForEach([1, 2, 3], id: \.self) { i in Spacer(); Text("\(nice(total, i))") } }
                 Spacer()
                 Text(total < 10 ? text.short(journey.distance.total) : "\(total)")
             }
-            .mbType(.chartLabel, maxLines: 1).foregroundStyle(MB.Colors.textSecondary)
-            .padding(.leading, 44).padding(.top, 6)
-            HStack(spacing: 18) {
-                Label("\(text.height(p.ascent)) up", systemImage: "arrow.up")
-                Label("\(text.height(p.descent)) down", systemImage: "arrow.down")
+            .overlay {
+                GeometryReader { space in
+                    ForEach(along(total), id: \.self) { t in Text("\(t)").fixedSize().position(x: space.size.width * Double(t) / Double(total), y: space.size.height / 2) }
+                }
             }
-            .mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
-            .labelStyle(.titleAndIcon)
-            .padding(.top, 10).padding(.bottom, 13)
+            .mbType(.chartLabel, maxLines: 1).foregroundStyle(MB.Colors.textSecondary)
+            .padding(.leading, 44).padding(.top, 6).padding(.bottom, 14)
             Hairline()
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityIdentifier("elevation")
     }
 
-    private func nice(_ total: Int, _ i: Int) -> Int { let v = Double(total) * Double(i) / 4; return total > 60 ? Int((v / 5).rounded()) * 5 : Int(v.rounded()) }
+    /// Round numbers between the two ends.
+    private func along(_ total: Int) -> [Int] {
+        total < 40 ? [] : DistanceText.ticks(from: 0, to: Double(total), about: 4).map { Int($0) }.filter { $0 > 0 && Double($0) > Double(total) * 0.12 && Double($0) < Double(total) * 0.9 }
+    }
 
     /// The name of the stop nearby, or the height.
     private func label(_ p: ElevationProfile, _ at: Double) -> String {
@@ -258,6 +259,16 @@ private struct GroundView: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func climb(_ p: ElevationProfile) -> some View {
+        ValueRow(name: "Climb") {
+            HStack(spacing: 16) {
+                Label(model.text.height(p.ascent), systemImage: "arrow.up").accessibilityLabel("\(model.text.height(p.ascent)) up")
+                Label(model.text.height(p.descent), systemImage: "arrow.down").accessibilityLabel("\(model.text.height(p.descent)) down")
+            }
+            .mbType(.rowTitle).labelStyle(TightLabel()).foregroundStyle(MB.Colors.textPrimary)
+        }
+    }
+
     @ViewBuilder private var details: some View {
         let j = journey
         Hairline()
@@ -273,6 +284,11 @@ private struct GroundView: View {
             ValueRow(name: "From") { Text(source.name).mbType(.secondary).foregroundStyle(MB.Colors.textPrimary).lineLimit(1) }
         }
     }
+}
+
+/// The icon close to its text.
+private struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { HStack(spacing: 5) { configuration.icon.font(.system(size: 14, weight: .semibold)); configuration.title } }
 }
 
 /// SEA to ANC, with the arc between them.

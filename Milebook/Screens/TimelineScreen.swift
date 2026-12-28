@@ -221,6 +221,7 @@ struct DayList: View {
         var photo: String?
         var journey: UUID?
         var needsCheck = false
+        var isWide: Bool { if case .move(let m) = kind { m == .car || m == .bike } else { false } }
     }
 
     var body: some View {
@@ -250,7 +251,7 @@ struct DayList: View {
                 .background(alignment: .top) {
                     if !isLast { MB.Colors.accent.frame(width: 3.6).frame(maxHeight: .infinity).padding(.top, 30).padding(.bottom, -30) }
                 }
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: -1.8) {
                 if case .last = item.kind {
                     HStack(alignment: .firstTextBaseline, spacing: 11) {
                         Text(item.title).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
@@ -271,7 +272,7 @@ struct DayList: View {
                 }
             }
             .multilineTextAlignment(.leading)
-            .padding(.bottom, isLast ? 0 : 11)
+            .padding(.bottom, isLast ? 0 : 9)
         }
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(Rectangle())
@@ -280,7 +281,7 @@ struct DayList: View {
     @ViewBuilder private func mark(_ item: Item) -> some View {
         switch item.kind {
         case .move(let mode):
-            Image(systemName: mode.filledSymbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(MB.Colors.onAccent)
+            Image(systemName: mode.filledSymbol).font(.system(size: item.isWide ? 13.5 : 15, weight: .semibold)).foregroundStyle(MB.Colors.onAccent)
                 .frame(width: 35, height: 35).background(item.needsCheck ? MB.Colors.routeUnchecked : MB.Colors.accent, in: Circle())
                 .padding(.top, 9)
         case .stop, .last:
@@ -378,7 +379,7 @@ struct SearchSheet: View {
                     }
                     ForEach(hits.places.prefix(40), id: \.place.id) { hit in
                         let p = hit.place, last = hit.days.first
-                        result("mappin.and.ellipse", placeName(p), "\(hit.days.count == 1 ? "1 day" : "\(hit.days.count) days")\(last.map { ", last on \($0.noon.formatted(Date.FormatStyle(timeZone: .gmt).month(.abbreviated).day().year()))" } ?? "")") {
+                        result("pin", placeName(p), "\(hit.days.count == 1 ? "1 day" : "\(hit.days.count) days")\(last.map { ", last on \($0.noon.formatted(Date.FormatStyle(timeZone: .gmt).month(.abbreviated).day().year()))" } ?? "")") {
                             if let last { open(last); dismiss() }
                         }
                     }

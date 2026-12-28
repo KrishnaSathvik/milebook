@@ -69,7 +69,7 @@ extension DistanceText {
     /// Round numbers for the side of a chart, in the unit on screen.
     static func ticks(from low: Double, to high: Double, about count: Int) -> [Double] {
         let raw = max(high - low, 1) / Double(max(count, 1)), power = pow(10, floor(log10(raw)))
-        let step = [1, 2, 2.5, 5, 10].map { $0 * power }.first { $0 >= raw } ?? raw
+        let step = [1, 2, 2.5, 5, 10].map { $0 * power }.min { abs(log($0 / raw)) < abs(log($1 / raw)) } ?? raw
         return stride(from: (low / step).rounded(.up) * step, through: high, by: step).map { $0 }
     }
 }

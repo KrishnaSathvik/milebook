@@ -21,7 +21,7 @@ struct TrackingScreen: View {
                 Text("Milebook notices when you set off and records the journey, even with no signal.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 1).padding(.bottom, 15)
                 Hairline()
                 if isOn && (tracker.permission == .denied || tracker.isRough || tracker.permission == .whileOpen) { problem; Hairline() }
-                Button { explains = .location } label: { IconRow(symbol: "mappin.and.ellipse", title: "Location", detail: "Always, so nothing is missed") }.buttonStyle(RowButtonStyle()).accessibilityIdentifier("why-location")
+                Button { explains = .location } label: { IconRow(symbol: "pin", title: "Location", detail: "Always, so nothing is missed") }.buttonStyle(RowButtonStyle()).accessibilityIdentifier("why-location")
                 Hairline()
                 Button { explains = .motion } label: { IconRow(symbol: "figure.run", title: "Motion and Fitness", detail: "Tells a walk from a drive") }.buttonStyle(RowButtonStyle()).accessibilityIdentifier("why-motion")
                 Hairline()
@@ -195,7 +195,7 @@ struct RecordingScreen: View {
             Hairline()
             HStack(spacing: 13) {
                 let mode = t.recorder.mode.mode
-                Image(systemName: mode.filledSymbol).font(.system(size: 22)).foregroundStyle(MB.Colors.accent).frame(width: 30)
+                ModeIcon(mode: mode, isFilled: true, width: 29).foregroundStyle(MB.Colors.accent)
                 Text(mode == .unknown ? "Not sure yet" : mode == .plane ? "Flying" : mode.doing.prefix(1).uppercased() + mode.doing.dropFirst()).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
                 Spacer()
                 Button("Change") { changes = true }.buttonStyle(.link).accessibilityIdentifier("change-mode")

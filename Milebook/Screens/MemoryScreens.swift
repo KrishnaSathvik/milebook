@@ -42,12 +42,12 @@ struct MemoriesScreen: View {
                 }
                 .padding(.horizontal, 13).padding(.top, 3)
                 Text("Memories").mbType(.memoriesTitle).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, 16).padding(.top, -2)
+                    .padding(.horizontal, 16).padding(.top, 6)
                 if let hero {
                     Button { model.go(hero.page) } label: {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(hero.overline).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 7)
-                            Text(hero.title).mbType(.memoryPlace).foregroundStyle(MB.Colors.textPrimary).multilineTextAlignment(.leading).padding(.bottom, 2)
+                            Text(hero.overline).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 1)
+                            Text(hero.title).mbType(.memoryPlace).foregroundStyle(MB.Colors.textPrimary).multilineTextAlignment(.leading).padding(.top, 7).padding(.bottom, 11)
                             if let photo = hero.photo {
                                 GeometryReader { space in
                                     TravelPhoto(name: photo).clipShape(Slanted(top: 54, bottom: 54)).frame(width: space.size.width)
@@ -97,9 +97,11 @@ struct MemoriesScreen: View {
                 GeometryReader { space in
                     let w = space.size.width, two = i + 1 < trips.count, middle: CGFloat = w * 0.573
                     ZStack(alignment: .topLeading) {
-                        tile(trips[i], width: two ? middle : w, height: height, shape: two ? Slanted(top: 53, bottom: isLast ? 0 : 53 * 0.57, right: 27) : Slanted(top: 53, bottom: isLast ? 0 : 53))
+                        // One slanted cut runs along the top of both, and one along the bottom.
+                        tile(trips[i], width: two ? middle : w, height: two ? height - 23 : height, shape: two ? Slanted(top: 30, bottom: isLast ? 0 : 30, right: 27) : Slanted(top: 53, bottom: isLast ? 0 : 53))
+                            .offset(y: two ? 23 : 0)
                         if two {
-                            tile(trips[i + 1], width: w - middle + 21, height: height - 30, shape: Slanted(top: 23, bottom: isLast ? 0 : 23, left: 27))
+                            tile(trips[i + 1], width: w - middle + 21, height: isLast ? height : height - 30, shape: Slanted(top: 23, bottom: isLast ? 0 : 23, left: 27))
                                 .offset(x: middle - 21)
                         }
                     }
@@ -178,7 +180,7 @@ struct JournalScreen: View {
                     Button { write() } label: { PlainIcon(symbol: "plus") }.buttonStyle(.plain).accessibilityLabel("Write something down").accessibilityIdentifier("write")
                 }
                 .padding(.horizontal, -5).padding(.top, 3)
-                Text(tripID == nil ? "Journal" : "Trip journal").mbType(.journalTitle).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader).padding(.leading, -2)
+                Text(tripID == nil ? "Journal" : "Trip journal").mbType(.journalTitle).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader).padding(.leading, -2).padding(.top, 8).padding(.bottom, 3)
                 if let trip = model.atlas.trip(tripID) { Text(trip.name).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary) }
                 if entries.isEmpty {
                     Text("Nothing here yet. A photo and two lines are enough to bring a day back.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.vertical, MB.Spacing.margin)
@@ -204,7 +206,7 @@ struct JournalScreen: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(DateText.longDay(e.date, timeZone: e.timeZone) + (e.placeName.isEmpty ? "" : ", \(e.placeName)")).mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
                 Text(e.title).mbType(.memoryCaption).foregroundStyle(MB.Colors.textPrimary)
-                Text(e.text).mbType(.secondary, maxLines: 2).foregroundStyle(MB.Colors.textSecondary)
+                Text(e.text).mbType(.secondary).lineLimit(2).foregroundStyle(MB.Colors.textSecondary)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
@@ -241,20 +243,20 @@ struct EntryScreen: View {
                         .buttonStyle(.plain).accessibilityIdentifier("edit-entry")
                     }
                     .padding(.horizontal, 15).padding(.top, 3)
-                    Text(e.tripID == nil ? "Journal" : "Trip journal").mbType(.journalTitle).foregroundStyle(MB.Colors.textPrimary).padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 6)
+                    Text(e.tripID == nil ? "Journal" : "Trip journal").mbType(.journalTitle).foregroundStyle(MB.Colors.textPrimary).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 10)
                     if let photo = e.photo { TravelPhoto(name: photo).frame(height: 300) }
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(DateText.longDay(e.date, timeZone: e.timeZone)).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                             Spacer()
                             if !e.placeName.isEmpty {
-                                HStack(spacing: 9) { Image(systemName: "mappin.circle.fill").font(.system(size: 15)); Text(e.placeName).mbType(.secondary, maxLines: 1) }.foregroundStyle(MB.Colors.textPrimary)
+                                HStack(spacing: 9) { PinIcon(isFilled: true).frame(width: 14, height: 18); Text(e.placeName).mbType(.secondary, maxLines: 1) }.foregroundStyle(MB.Colors.textPrimary)
                             }
                         }
-                        Text(e.title).mbType(.entryTitle).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader).padding(.leading, -1)
-                        Text(e.text).mbType(.journalBody).foregroundStyle(MB.Colors.textPrimary).padding(.top, 9).textSelection(.enabled)
+                        Text(e.title).mbType(.entryTitle).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader).padding(.leading, -1).padding(.top, 8)
+                        Text(e.text).mbType(.journalBody).foregroundStyle(MB.Colors.textPrimary).padding(.top, 13).padding(.trailing, 16).textSelection(.enabled)
                         if let d = e.tripID.flatMap({ model.atlas.detail($0) }) {
-                            Hairline().padding(.top, 28)
+                            Hairline().padding(.top, 38)
                             Button { model.go(.trip(d.trip.id, playing: false)) } label: {
                                 HStack(spacing: 10) {
                                     Text(d.trip.name).mbType(.memoryCaption).foregroundStyle(MB.Colors.textPrimary)
@@ -307,7 +309,7 @@ struct EntrySheet: View {
                         .mbType(.journalBody).foregroundStyle(MB.Colors.textPrimary).lineLimit(4...).padding(.bottom, MB.Spacing.row).accessibilityIdentifier("entry-text")
                     Hairline()
                     ValueRow(name: "Date") {
-                        DatePicker("", selection: $entry.date, in: ...Date.now.addingTimeInterval(86_400), displayedComponents: .date).labelsHidden().environment(\.timeZone, TimeZone(identifier: entry.timeZone) ?? .current).tint(MB.Colors.accent)
+                        DateValue(date: $entry.date, part: .date, zone: entry.timeZone)
                     }
                     Hairline()
                     Button { picks = true } label: {
@@ -478,12 +480,12 @@ struct ShareScreen: View {
                 .padding(.horizontal, 13).padding(.top, 3)
                 GeometryReader { space in
                     let k = min(space.size.height / (TripPoster.size.height + 26), space.size.width / TripPoster.size.width)
-                    poster.mbShadow(MB.Shadow.panel).scaleEffect(min(k, 1)).frame(width: space.size.width, height: space.size.height)
+                    poster.shadow(color: .black.opacity(0.22), radius: 5, y: 2).scaleEffect(min(k, 1)).frame(width: space.size.width, height: space.size.height)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("A poster of \(detail.trip.name) with the route, \(model.text.spoken(detail.distance)).")
                 VStack(spacing: 0) {
-                    SwitchRow(title: "Hide private places", detail: secret.isEmpty ? "You have none yet. Choose them in Settings." : near ? "The route stops well before them." : nil, isOn: $hidesPlaces)
+                    SwitchRow(title: "Hide private places", detail: secret.isEmpty ? "None chosen yet" : near ? "The route stops well before them." : nil, isOn: $hidesPlaces)
                     Hairline()
                     SwitchRow(title: "Hide exact dates", isOn: $hidesDates)
                     Hairline()

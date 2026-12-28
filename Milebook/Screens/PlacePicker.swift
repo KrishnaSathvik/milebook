@@ -100,6 +100,13 @@ struct LikelyRoute: Equatable {
     var by: String?
 
     /// Apple knows the roads. Without a connection, and for trains and boats, it is a straight line and a bit.
+    /// "I-70 W" is just "I-70".
+    static func road(_ name: String) -> String? {
+        var words = name.split(separator: " ").map(String.init)
+        if words.count > 1, ["N", "S", "E", "W", "NE", "NW", "SE", "SW"].contains(words.last!) { words.removeLast() }
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+
     static func find(from a: Coordinate, to b: Coordinate, mode: TravelMode, online: Bool) async -> LikelyRoute {
         if mode == .plane {
             let meters = Geo.distance(a, b)
@@ -116,7 +123,7 @@ struct LikelyRoute: Equatable {
                 r.polyline.getCoordinates(&line, range: NSRange(location: 0, length: line.count))
                 let points = line.map { Coordinate($0.latitude, $0.longitude) }.simplified(8)
                 let seconds = mode == .bike ? r.distance / 4.7 : mode == .run ? r.distance / 2.7 : r.expectedTravelTime
-                return LikelyRoute(points: points, meters: r.distance, seconds: seconds, by: r.name.isEmpty ? nil : r.name)
+                return LikelyRoute(points: points, meters: r.distance, seconds: seconds, by: road(r.name))
             }
         }
         let meters = straight * mode.detour

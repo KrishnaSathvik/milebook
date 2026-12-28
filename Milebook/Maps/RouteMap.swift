@@ -217,9 +217,22 @@ final class RouteMapView: UIView, MLNMapViewDelegate {
         marks.stops = now.stops.map { .init(name: $0.name, detail: $0.detail, point: point($0.coordinate), isCurrent: $0.isCurrent && current == nil) }
         marks.moving = current.map(point)
         // A few hundred points are plenty for keeping names off the line.
-        let all = now.lines.flatMap(\.points), step = max(all.count / 500, 1)
-        marks.linePoints = stride(from: 0, to: all.count, by: step).map { point(all[$0]) }
+        let step = max(now.lines.reduce(0) { $0 + $1.points.count } / 500, 1), near = bounds.insetBy(dx: -40, dy: -40)
+        marks.linePoints = now.lines.flatMap { line -> [CGPoint] in
+            var all: [CGPoint] = []
+            for i in stride(from: 0, to: line.points.count, by: step) {
+                let p = point(line.points[i])
+                // Straight parts have few points of their own, so some are put in between.
+                if let q = all.last, near.contains(p) || near.contains(q) {
+                    let n = min(Int(hypot(p.x - q.x, p.y - q.y) / 7), 300)
+                    if n > 1 { all += (1..<n).map { CGPoint(x: q.x + (p.x - q.x) * CGFloat($0) / CGFloat(n), y: q.y + (p.y - q.y) * CGFloat($0) / CGFloat(n)) } }
+                }
+                all.append(p)
+            }
+            return all
+        }
         marks.metersPerPoint = map.metersPerPoint(atLatitude: map.centerCoordinate.latitude)
+        marks.peakLimit = now.alwaysDark ? 3 : 2
         marks.peaks = peaks.map { .init(name: $0.name, detail: Units.text.height($0.height), point: point($0.coordinate), isCurrent: false) }
         marks.signs = signs.map { ($0, point($0.coordinate)) }
         if now.extras.contains(.plane), let a = walk.point(at: 0.47), let b = walk.point(at: 0.53), let c = walk.point(at: 0.5) {
@@ -249,7 +262,7 @@ final class RouteMapView: UIView, MLNMapViewDelegate {
                     let apart = Geo.quickDistance(Coordinate(box.south, box.west), Coordinate(box.north, box.east)) / 5
                     let road = line.evenly(count: 80)
                     for peak in Geography.shared.peaks(south: box.south, west: box.west, north: box.north, east: box.east, limit: 60) {
-                        guard chosen.count < (dark ? 3 : 2) else { break }
+                        guard chosen.count < 9 else { break }
                         if chosen.allSatisfy({ Geo.quickDistance($0.coordinate, peak.coordinate) > apart }), road.allSatisfy({ Geo.quickDistance($0, peak.coordinate) > apart / 4.5 }) { chosen.append(peak) }
                     }
                 }

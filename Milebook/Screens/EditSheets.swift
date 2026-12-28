@@ -2,17 +2,38 @@ import MilebookCore
 import PhotosUI
 import SwiftUI
 
-/// Value with an icon, for a row that opens a date or time picker.
-private struct DateValue: View {
+/// A date or a time in bold, with a small calendar or clock. The iPhone's own picker lies over it.
+struct DateValue: View {
     @Binding var date: Date
     let part: DatePickerComponents
     let zone: String
     var range: ClosedRange<Date> = Date(timeIntervalSince1970: -2_000_000_000)...Date(timeIntervalSinceNow: 86_400)
 
     var body: some View {
-        DatePicker("", selection: $date, in: range, displayedComponents: part).labelsHidden()
-            .environment(\.timeZone, TimeZone(identifier: zone) ?? .current)
-            .tint(MB.Colors.accent)
+        HStack(spacing: 14) {
+            if part.contains(.date) { value(Date.FormatStyle(timeZone: place).weekday(.abbreviated).month(.abbreviated).day().year(), part == .date ? "calendar" : nil, .date) }
+            if part.contains(.hourAndMinute) { value(Date.FormatStyle(timeZone: place).hour().minute(), "clock", .hourAndMinute) }
+        }
+    }
+
+    private var place: TimeZone { TimeZone(identifier: zone) ?? .current }
+
+    private func value(_ style: Date.FormatStyle, _ symbol: String?, _ part: DatePickerComponents) -> some View {
+        HStack(spacing: 9) {
+            Text(date.formatted(style)).mbType(.rowTitle, maxLines: 1).monospacedDigit()
+            if let symbol { Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(MB.Colors.textSecondary) }
+        }
+        .foregroundStyle(MB.Colors.textPrimary)
+        .frame(minHeight: 44)
+        .accessibilityHidden(true)
+        .overlay(alignment: .trailing) {
+            // Almost clear, so the text under it is what you see. A tap opens the calendar or the wheel.
+            DatePicker(part == .date ? "Date" : "Time", selection: $date, in: range, displayedComponents: part).labelsHidden()
+                .environment(\.timeZone, place)
+                .tint(MB.Colors.accent)
+                .opacity(0.02)
+        }
+        .contentShape(Rectangle())
     }
 }
 
@@ -63,7 +84,7 @@ struct AddJourneySheet: View {
                 }
             }
             Button("Add journey") { save() }.buttonStyle(.main).disabled(from == nil || to == nil || likely == nil)
-                .padding(.horizontal, MB.Spacing.margin).padding(.vertical, MB.Spacing.row)
+                .padding(.horizontal, MB.Spacing.margin).padding(.top, MB.Spacing.row).padding(.bottom, 22)
                 .accessibilityIdentifier("save-journey")
         }
         .milebookSheet()
@@ -141,10 +162,10 @@ struct AddJourneySheet: View {
     @ViewBuilder private var result: some View {
         if let likely {
             HStack(alignment: .center, spacing: 24) {
-                Text(model.text.short(typed ?? likely.meters)).mbType(.totalMiles).foregroundStyle(MB.Colors.textPrimary)
+                Text(model.text.short(typed ?? likely.meters)).mbType(.totalMiles).foregroundStyle(MB.Colors.textPrimary).fixedSize()
                 VStack(alignment: .leading, spacing: 1) {
                     EstimatedTag(isBold: true)
-                    Text(DateText.duration(likely.seconds) + (likely.by.map { " by \($0)" } ?? "")).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                    Text(DateText.duration(likely.seconds) + (likely.by.map { " by \($0)" } ?? "")).mbType(.secondary, maxLines: 1).foregroundStyle(MB.Colors.textSecondary)
                 }
                 Spacer(minLength: 0)
                 Button { number = ""; types = true } label: { Image(systemName: "pencil").font(.system(size: 17)).foregroundStyle(MB.Colors.textSecondary).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Enter another distance")
@@ -284,7 +305,7 @@ struct AddFlightSheet: View {
                 }
             }
             Button(editing == nil ? "Add flight" : "Save changes") { save() }.buttonStyle(.main).disabled(path.count < 2 || meters < 1000)
-                .padding(.horizontal, MB.Spacing.margin).padding(.vertical, MB.Spacing.row)
+                .padding(.horizontal, MB.Spacing.margin).padding(.top, MB.Spacing.row).padding(.bottom, 22)
                 .accessibilityIdentifier("save-flight")
         }
         .milebookSheet()
@@ -457,7 +478,7 @@ struct EditJourneySheet: View {
                 .padding(.horizontal, 18)
             }
             Button("Save changes") { save() }.buttonStyle(.main).disabled(end < start)
-                .padding(.horizontal, MB.Spacing.margin).padding(.vertical, MB.Spacing.row).accessibilityIdentifier("save-changes")
+                .padding(.horizontal, MB.Spacing.margin).padding(.top, MB.Spacing.row).padding(.bottom, 22).accessibilityIdentifier("save-changes")
         }
         .milebookSheet()
         .onAppear { if !isReady { (isReady, from, to) = (true, model.atlas.place(journey.fromPlaceID), model.atlas.place(journey.toPlaceID)) } }
@@ -563,7 +584,7 @@ struct SplitSheet: View {
                 dismiss()
             }
             .buttonStyle(.main)
-            .padding(.horizontal, MB.Spacing.margin).padding(.vertical, MB.Spacing.row)
+            .padding(.horizontal, MB.Spacing.margin).padding(.top, MB.Spacing.row).padding(.bottom, 22)
             .accessibilityIdentifier("split-here")
         }
         .milebookSheet()
@@ -680,7 +701,7 @@ struct EditTripSheet: View {
             }
             .scrollDisabled(dragged != nil)
             Button("Save changes") { save() }.buttonStyle(.main).disabled(end < start || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                .padding(.horizontal, MB.Spacing.margin).padding(.vertical, MB.Spacing.row).accessibilityIdentifier("save-trip")
+                .padding(.horizontal, MB.Spacing.margin).padding(.top, MB.Spacing.row).padding(.bottom, 22).accessibilityIdentifier("save-trip")
         }
         .milebookSheet()
         .onAppear(perform: read)
@@ -720,7 +741,7 @@ struct EditTripSheet: View {
             Grip().frame(width: 10, height: 17).padding(.trailing, 2).padding(.vertical, 12).contentShape(Rectangle().inset(by: -8))
                 .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global).onChanged { drag(j, $0.translation.height) }.onEnded { _ in drop() })
                 .accessibilityHidden(true)
-            Image(systemName: j.mode.symbol).font(.system(size: 15)).frame(width: 24).foregroundStyle(MB.Colors.textPrimary)
+            ModeIcon(mode: j.mode, width: 21).foregroundStyle(MB.Colors.textPrimary)
             if let from, let to {
                 HStack(spacing: 4) { Text(placeName(from)); Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(MB.Colors.textSecondary); Text(placeName(to)) }.mbType(.legTitle, maxLines: 1).foregroundStyle(MB.Colors.textPrimary)
             } else { Text(model.atlas.title(j)).mbType(.legTitle, maxLines: 1).foregroundStyle(MB.Colors.textPrimary) }

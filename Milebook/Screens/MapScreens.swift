@@ -212,8 +212,7 @@ struct ReplayScreen: View {
             .padding(.top, 5).padding(.bottom, 14)
         }
         .padding(.horizontal, 16)
-        .background(MB.Colors.surface, in: RoundedRectangle(cornerRadius: MB.Radius.panel, style: .continuous))
-        .mbShadow(MB.Shadow.panel)
+        .background { RoundedRectangle(cornerRadius: MB.Radius.panel, style: .continuous).fill(MB.Colors.surface).mbShadow(MB.Shadow.panel) }
         .padding(.horizontal, 8)
         .padding(.bottom, 13)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -384,9 +383,8 @@ struct MapScreen: View {
     /// The part of the world to start with: where most journeys are, so one far trip doesn't make everything else a dot.
     private nonisolated static func home(_ ends: [Coordinate]) -> [Coordinate] {
         guard ends.count > 24 else { return ends }
-        let lat = ends.map(\.latitude).sorted(), lon = ends.map(\.longitude).sorted(), n = ends.count
-        let box = (lat[n / 12], lat[n - 1 - n / 12], lon[n / 12], lon[n - 1 - n / 12])
-        let near = ends.filter { (box.0 - 3...box.1 + 3).contains($0.latitude) && (box.2 - 4...box.3 + 4).contains($0.longitude) }
-        return near.isEmpty ? ends : near
+        let lat = ends.map(\.latitude).sorted(), lon = ends.map(\.longitude).sorted(), middle = Coordinate(lat[ends.count / 2], lon[ends.count / 2])
+        let near = ends.sorted { Geo.quickDistance($0, middle) < Geo.quickDistance($1, middle) }
+        return Array(near.prefix(ends.count * 7 / 10))
     }
 }

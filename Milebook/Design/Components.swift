@@ -286,6 +286,51 @@ struct ValueRow<Value: View>: View {
     }
 }
 
+/// How you traveled, in a box of the same size for every mode.
+struct ModeIcon: View {
+    let mode: TravelMode
+    var isFilled = false
+    var width: CGFloat = 25
+
+    var body: some View {
+        Image(systemName: isFilled ? mode.filledSymbol : mode.symbol).resizable().scaledToFit().frame(width: width, height: width * 0.76).accessibilityHidden(true)
+    }
+}
+
+/// A place: a drop with a hole, in outline or filled.
+struct PinIcon: View {
+    var isFilled = false
+
+    private struct Drop: Shape {
+        func path(in r: CGRect) -> Path {
+            let radius = r.height * 0.36, c = CGPoint(x: r.midX, y: r.minY + r.height * 0.42), tip = CGPoint(x: r.midX, y: r.maxY - r.height * 0.02)
+            return Path { p in
+                p.addArc(center: c, radius: radius, startAngle: .degrees(152), endAngle: .degrees(28), clockwise: false)
+                p.addQuadCurve(to: tip, control: CGPoint(x: c.x + radius * 0.62, y: c.y + radius * 1.02))
+                p.addQuadCurve(to: CGPoint(x: c.x + radius * cos(152 * .pi / 180), y: c.y + radius * sin(152 * .pi / 180)), control: CGPoint(x: c.x - radius * 0.62, y: c.y + radius * 1.02))
+                p.closeSubpath()
+            }
+        }
+    }
+
+    private struct Hole: Shape {
+        func path(in r: CGRect) -> Path { Path(ellipseIn: CGRect(x: r.midX - r.height * 0.125, y: r.minY + r.height * 0.295, width: r.height * 0.25, height: r.height * 0.25)) }
+    }
+
+    private struct Filled: Shape {
+        func path(in r: CGRect) -> Path { var p = Drop().path(in: r); p.addPath(Hole().path(in: r)); return p }
+    }
+
+    var body: some View {
+        Group {
+            if isFilled { Filled().fill(style: FillStyle(eoFill: true)) } else {
+                ZStack { Drop().stroke(style: StrokeStyle(lineWidth: 1.7, lineJoin: .round)); Hole().stroke(lineWidth: 1.7) }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// Icon, title and one line about it.
 struct IconRow: View {
     let symbol: String
@@ -295,7 +340,8 @@ struct IconRow: View {
 
     var body: some View {
         HStack(spacing: 15) {
-            Image(systemName: symbol).font(.system(size: 22, weight: .regular)).foregroundStyle(MB.Colors.textPrimary)
+            Group { if symbol == "pin" { PinIcon().frame(width: 25, height: 25) } else { Image(systemName: symbol).font(.system(size: 22, weight: .regular)) } }
+                .foregroundStyle(MB.Colors.textPrimary)
                 .frame(width: MB.Size.rowIcon)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
@@ -546,9 +592,10 @@ struct CoverPhoto: View {
 struct PageTitle: View {
     let title: String
     var detail: String?
+    var gap: CGFloat = 4
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: gap) {
             Text(title).mbType(.screenTitle).foregroundStyle(MB.Colors.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             if let detail { Text(detail).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary) }

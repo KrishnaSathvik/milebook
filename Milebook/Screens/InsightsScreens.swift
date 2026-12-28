@@ -21,14 +21,14 @@ struct InsightsScreen: View {
                     }
                     .padding(.trailing, -10).padding(.top, 3).frame(height: 47)
                     if isRecapTime, let recap = atlas.recap(model.today.month == 1 ? model.today.year - 1 : model.today.year) { banner(recap.year) }
-                    Text(model.text.text(sum.total)).mbType(.homeMiles).foregroundStyle(MB.Colors.textPrimary).padding(.top, -14).padding(.bottom, -10)
+                    Text(model.text.text(sum.total)).mbType(.yearMiles).foregroundStyle(MB.Colors.textPrimary).padding(.top, -6).padding(.bottom, -7)
                     HStack(alignment: .firstTextBaseline) {
                         yearMenu(year)
                         Spacer()
                         Text(parts(sum)).mbType(.caption).foregroundStyle(MB.Colors.textSecondary).multilineTextAlignment(.trailing)
                     }
                     MonthBars(values: months, selected: .init(get: { month ?? firstMonth(year, months) }, set: { month = $0 }), spokenUnit: model.text.unit == .miles ? "miles" : "kilometers")
-                        .padding(.leading, -11).padding(.top, 32).padding(.bottom, 14)
+                        .padding(.leading, -11).padding(.top, 24).padding(.bottom, 14)
                     Hairline()
                     Text("How you got around").mbType(.sectionTitle).foregroundStyle(MB.Colors.textPrimary).padding(.top, 10).padding(.bottom, 9).accessibilityAddTraits(.isHeader)
                     modes(year, sum.total)
@@ -114,8 +114,8 @@ struct InsightsScreen: View {
         return Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
             ForEach(all, id: \.0) { mode, meters in
                 GridRow {
-                    Image(systemName: mode.symbol).font(.system(size: 19)).foregroundStyle(MB.Colors.textPrimary).frame(width: 26).padding(.trailing, 8)
-                    Text(mode == .unknown ? "Not sure" : mode.name).mbType(.label, maxLines: 1).foregroundStyle(MB.Colors.textPrimary).padding(.trailing, 6)
+                    ModeIcon(mode: mode).foregroundStyle(MB.Colors.textPrimary).padding(.trailing, 9)
+                    Text(mode == .unknown ? "Not sure" : mode.name).mbType(.label, maxLines: 1).foregroundStyle(MB.Colors.textPrimary).padding(.trailing, 13)
                     Text(model.text.short(meters)).mbType(.label, maxLines: 1).foregroundStyle(MB.Colors.textPrimary).gridColumnAlignment(.trailing).padding(.trailing, 14)
                     GeometryReader { space in
                         Capsule().fill(MB.Colors.fill)
@@ -123,7 +123,7 @@ struct InsightsScreen: View {
                         Capsule().fill(MB.Colors.accent).frame(width: max(space.size.width * meters / max(total, top * 1.12) * min(total / top * 0.89, 1.68), 5))
                     }
                     .frame(height: 9.5)
-                    Text((meters / total).formatted(.percent.precision(.fractionLength(1)))).mbType(.label, maxLines: 1).foregroundStyle(MB.Colors.textSecondary).frame(minWidth: 58, alignment: .trailing).fixedSize()
+                    Text(((meters / model.text.unit.meters).rounded() / max((total / model.text.unit.meters).rounded(), 1)).formatted(.percent.precision(.fractionLength(1)))).mbType(.label, maxLines: 1).foregroundStyle(MB.Colors.textSecondary).frame(minWidth: 58, alignment: .trailing).fixedSize()
                 }
                 .frame(minHeight: 34)
                 .accessibilityElement(children: .combine)
@@ -178,7 +178,7 @@ struct AllTimeScreen: View {
                     }
                 }
                 .padding(.horizontal, -5).padding(.top, 3)
-                Text(model.text.text(totals.lifetime.total)).mbType(.homeMiles).foregroundStyle(MB.Colors.textPrimary).padding(.top, -14).padding(.bottom, -9).accessibilityAddTraits(.isHeader)
+                Text(model.text.text(totals.lifetime.total)).mbType(.yearMiles).foregroundStyle(MB.Colors.textPrimary).padding(.top, -6).padding(.bottom, -5).accessibilityAddTraits(.isHeader)
                 Text("All time, \(around(totals.lifetime.total))").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                 if all.count > 1 {
                     let sums = all.reduce(into: [0.0]) { $0.append($0.last! + (totals.byYear[$1]?.total ?? 0) / unit) }
@@ -268,11 +268,11 @@ struct ActivityScreen: View {
                     step(1, "chevron.right", "Next year", years)
                 }
                 .padding(.trailing, years.contains { $0 > year } ? -12 : 0)
-                .padding(.bottom, 12)
-                Grid(alignment: .topLeading, horizontalSpacing: 13, verticalSpacing: 11) {
+                .padding(.bottom, 6)
+                Grid(alignment: .topLeading, horizontalSpacing: 13, verticalSpacing: 4) {
                     ForEach(0..<4, id: \.self) { row in GridRow { ForEach(1...3, id: \.self) { MiniMonth(year: year, month: row * 3 + $0, chosen: day) { chosen = $0 } } } }
                 }
-                Hairline().padding(.top, 18)
+                Hairline().padding(.top, 10)
                 if let day { about(day) }
             }
             .padding(.horizontal, 18)
@@ -311,8 +311,8 @@ struct ActivityScreen: View {
                 MB.Colors.divider.frame(width: MB.Size.hairline, height: 62).padding(.horizontal, 17)
                 VStack(alignment: .leading, spacing: 13) {
                     if let main {
-                        Label { Text(journeys.count > 1 && main.name == nil && main.fromPlaceID == nil ? "\(journeys.count) journeys" : model.atlas.title(main)).lineLimit(2) } icon: { Image(systemName: "mappin.and.ellipse").frame(width: 24) }
-                        Label { Text(travelTime(journeys)) } icon: { Image(systemName: main.mode.symbol).frame(width: 24) }
+                        Label { Text(journeys.count > 1 && main.name == nil && main.fromPlaceID == nil ? "\(journeys.count) journeys" : model.atlas.title(main)).lineLimit(2) } icon: { PinIcon().frame(width: 24, height: 20) }
+                        Label { Text(travelTime(journeys)) } icon: { ModeIcon(mode: main.mode) }
                     } else { Text("No travel on this day") }
                 }
                 .mbType(.label).foregroundStyle(MB.Colors.textPrimary)

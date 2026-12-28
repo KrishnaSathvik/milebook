@@ -49,11 +49,17 @@ struct RootView: View {
 private struct TabsView: View {
     @Environment(AppModel.self) private var model
 
+    private var hidesTabs: Bool {
+        // Flight details end with a button, so they get the whole height too.
+        if case .journey(let id) = model.path.last { return model.atlas.journey(id)?.mode == .plane }
+        return model.path.last?.hidesTabs == true
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // Every tab keeps its place while you look at another one.
             TabContent(tab: model.tab).id(model.tab)
-            if model.path.last?.hidesTabs != true {
+            if !hidesTabs {
                 if model.atlas.isExample && model.showsExampleNote { ExampleNote() }
                 if model.tracker.isRecording && model.path.last != .recording { RecordingBar() }
                 TabBar(selected: model.tab) { model.select($0) }
@@ -75,7 +81,7 @@ private struct TestSheet: View {
         case "journey": AddJourneySheet()
         case "flight": AddFlightSheet()
         case "edittrip": EditTripSheet(tripID: trip) {}
-        case "split": if legs.count > 4 { SplitSheet(journey: legs[4]) }
+        case "split": if legs.count > 5 { SplitSheet(journey: legs[5]) }
         case "editjourney": if legs.count > 4 { EditJourneySheet(journey: legs[4]) }
         case "write": EntrySheet(entry: model.newEntry(on: model.today, trip: nil), isNew: true)
         case "place": PlacePicker(title: "Where to?") { _ in }
