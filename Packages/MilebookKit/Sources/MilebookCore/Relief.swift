@@ -87,7 +87,7 @@ public enum Relief {
                 sea = (0xF3, 0xF2, 0xEE)
             case .dark:
                 (flat, low, high) = (SIMD3(43, 45, 49), SIMD3(6, 7, 9), SIMD3(240, 242, 245))
-                (shadeWeight, ridgeWeight, down, up, curve) = (1.0, 0.30, 3.4, 1.9, 1.2)
+                (shadeWeight, ridgeWeight, down, up, curve) = (1.05, 0.30, 4.0, 2.3, 1.2)
                 sea = (0x10, 0x12, 0x15)
             }
         }

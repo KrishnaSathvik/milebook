@@ -1,8 +1,5 @@
 name: iOS
 on:
-  push:
-    branches: ["claude/**", "main"]
-    paths-ignore: ["**.md", "Design/**"]
   workflow_dispatch:
 concurrency:
   group: ios-${{ github.ref }}
