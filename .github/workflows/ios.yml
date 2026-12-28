@@ -10,10 +10,15 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # One job on purpose: GitHub's Macs are often busy, and a job that waits 15 minutes is dropped.
+  # GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the same job asks for
+  # three kinds of Mac, and any one that gets through is enough.
   # Put [pictures] in the commit message to only build and take pictures while working on the look.
   app:
-    runs-on: macos-15
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-15-intel, macos-26]
     timeout-minutes: 45
     env:
       ALL: ${{ !contains(github.event.head_commit.message, '[pictures]') }}
@@ -47,7 +52,7 @@ jobs:
           for f in *.png; do sips -s format jpeg -s formatOptions 86 "$f" --out "${f%.png}.jpg" > /dev/null; done
           tar -cf - *.jpg log.txt Package.resolved | base64 -b 3000 | sed 's/^/SHOT:/'
       - uses: actions/upload-artifact@v4
-        with: { name: shots, path: shots }
+        with: { name: "shots-${{ matrix.mac }}", path: shots }
       - name: Walk through the app as a new user
         if: env.ALL == 'true'
         run: |
