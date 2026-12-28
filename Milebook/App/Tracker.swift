@@ -209,6 +209,10 @@ import UserNotifications
 
     fileprivate func readPermission() {
         guard !isSample else { return }
+        #if DEBUG
+        // A phone that said no, for pictures.
+        if AppSettings.shared.isTesting, UserDefaults.standard.bool(forKey: "mbDenied") { permission = .denied; return }
+        #endif
         let status = manager.authorizationStatus
         permission = switch status {
         case .notDetermined: .notAsked

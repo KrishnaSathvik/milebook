@@ -11,16 +11,18 @@ permissions:
   contents: read
 jobs:
   # GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the same job asks for
-  # two kinds of Mac, and any one that gets through is enough.
-  # Put [pictures] in the commit message to only build and take pictures while working on the look.
+  # three kinds of Mac, and any one that gets through is enough.
+  # Put [pictures] in the commit message to only build and take pictures while working on the look,
+  # and [only name|name] to take just the pictures whose names fit.
   app:
     runs-on: ${{ matrix.mac }}
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
-        mac: [macos-15, macos-26]
-    timeout-minutes: 45
+        mac: [macos-15, macos-26, macos-latest]
+    timeout-minutes: 100
     env:
+      MESSAGE: ${{ github.event.head_commit.message }}
       ALL: ${{ !contains(github.event.head_commit.message, '[pictures]') }}
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +35,7 @@ jobs:
           xcrun simctl boot "$sim"
       - name: Test the data and the maths
         if: env.ALL == 'true'
-        run: set -o pipefail; swift test --package-path Packages/MilebookKit 2>&1 | grep -vE '^\[|◇' | tail -60
+        run: set -o pipefail; swift test --package-path Packages/MilebookKit 2>&1 | grep -vE '^\[|◇' | tail -90
       - name: Build
         run: |
           xcodebuild build-for-testing -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
@@ -43,13 +45,14 @@ jobs:
           xcrun simctl bootstatus "$SIM" -b > /dev/null
       - name: Pictures of every screen
         run: |
-          scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/Milebook.app shots "$SIM"
+          only=$(sed -nE 's/.*\[only ([^]]+)\].*/\1/p' <<< "$MESSAGE" | head -1)
+          scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/Milebook.app shots "$SIM" "$only"
           xcrun simctl spawn "$SIM" log show --last 10m --predicate 'process == "Milebook" AND messageType >= 16' --style compact | tail -40 > shots/log.txt || true
           cp Milebook.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved shots/
       - name: Pictures as text, for reading them from the log
         run: |
           cd shots
-          for f in *.png; do sips -s format jpeg -s formatOptions 86 "$f" --out "${f%.png}.jpg" > /dev/null; done
+          for f in *.png; do sips -s format jpeg -s formatOptions 80 "$f" --out "${f%.png}.jpg" > /dev/null; done
           tar -cf - *.jpg log.txt Package.resolved | base64 -b 3000 | sed 's/^/SHOT:/'
       - uses: actions/upload-artifact@v4
         with: { name: "shots-${{ matrix.mac }}", path: shots }
@@ -57,5 +60,11 @@ jobs:
         if: env.ALL == 'true'
         run: |
           set -o pipefail
+          # Two invented years, so that the import is tested from the file to the last screen.
+          mkdir -p /tmp/milebook-test
+          swift run --package-path Packages/MilebookKit makehistory 800 iphone /tmp/milebook-test/Timeline.json
           xcodebuild test-without-building -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
-            -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed" | tail -40
+            -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed" | tail -60
+      - name: Drive across Denver and let the app record it
+        if: env.ALL == 'true' && !cancelled()
+        run: scripts/drive.sh "$SIM"

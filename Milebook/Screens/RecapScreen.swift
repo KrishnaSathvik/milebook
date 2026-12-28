@@ -154,7 +154,7 @@ struct RecapScreen: View {
 
     private func places(_ r: Recap) -> some View {
         let states = r.newStates.map { Geography.shared.states.name($0) ?? $0 }, countries = r.newCountries.map(countryName), parks = r.newParks
-        return page("Where you were") {
+        return leaf("Where you were") {
             big(r.countries.formatted(), r.countries == 1 ? "country" : "countries")
             if r.states > 0 { big(r.states.formatted(), r.states == 1 ? "state" : "states") }
             Rectangle().fill(.white.opacity(0.35)).frame(height: 1).padding(.vertical, 22)
@@ -171,7 +171,7 @@ struct RecapScreen: View {
     }
 
     private func moving(_ r: Recap) -> some View {
-        page("On the way") {
+        leaf("On the way") {
             if let j = r.longest {
                 Text("The longest journey").mbType(.memoryCaption).opacity(0.85)
                 Text(model.atlas.title(j)).mbType(.memoryPlace)
@@ -210,7 +210,7 @@ struct RecapScreen: View {
         .padding(.horizontal, 18).padding(.top, 24).padding(.bottom, 58)
     }
 
-    private func page(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+    private func leaf(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).mbType(.memoriesTitle).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.bottom, 26)

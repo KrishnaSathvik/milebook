@@ -1,39 +1,100 @@
 #!/bin/bash
 # Opens the built app in the iPhone simulator and takes a picture of each screen, light and dark.
-# Usage: scripts/screenshots.sh <path to Milebook.app> <output folder> <simulator id>
+# Usage: scripts/screenshots.sh <path to Milebook.app> <output folder> <simulator id> [part of a name]
 set -euo pipefail
-app="$1"; out="$2"; sim="$3"; id=com.krishnasathvik.milebook
+app="$1"; out="$2"; sim="$3"; only="${4:-}"; id=com.krishnasathvik.milebook
 mkdir -p "$out"
 xcrun simctl install "$sim" "$app"
 xcrun simctl status_bar "$sim" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3 --operatorName ""
 
 shot() { # name, light or dark, seconds to wait, launch arguments
   local name="$1" look="$2" wait="$3"; shift 3
+  if [[ -n "$only" && "$name" != warmup && ! "$name" =~ $only ]]; then return; fi
   xcrun simctl ui "$sim" appearance "$look"
   xcrun simctl terminate "$sim" $id 2>/dev/null || true
-  xcrun simctl launch "$sim" $id -mbReset YES "$@" >/dev/null
+  xcrun simctl launch "$sim" $id -mbReset YES -AppleLanguages "(en-US)" -AppleLocale en_US "$@" >/dev/null
   sleep "$wait"
   xcrun simctl io "$sim" screenshot "$out/$name.png" >/dev/null 2>&1
 }
-mine=(-mbStarted YES -mbExample YES -mbHideExampleNote YES)
+# The design was drawn for November, before the recap shows up on Insights.
+new=(-mbStarted YES -mbToday 2026-11-20)
+mine=("${new[@]}" -mbExample YES -mbHideExampleNote YES)
 shot warmup light 25 "${mine[@]}" -mbOpen trip
 rm "$out/warmup.png"
+# name, seconds, what to open
+plain="home 4 home
+map 8 map
+timeline 6 day
+insights 4 insights
+trips 5 trips
+trip 9 trip
+journey 11 journey
+replay 10 replay
+replay-trip 9 replaytrip
+flight 7 flight
+alltime 4 alltime
+activity 4 activity
+passport 4 passport
+states 5 states
+state 6 state
+countries 4 countries
+country 5 country
+cities 4 cities
+parks 4 parks
+park 5 park
+airports 4 airports
+airport 5 airport
+milestones 4 milestones
+review 7 review
+check-distance 8 check
+check-route 8 missing
+check-double 8 duplicate
+journal-entry 4 journal
+journal 4 journals
+share 5 share
+recording 8 recording
+paused 8 paused
+settings 4 settings
+privacy 4 privacy
+private-places 4 private
+imports 4 imports
+export 4 export
+credits 4 credits
+notifications 4 notifications"
 for look in light dark; do
   shot "welcome-$look" $look 4
-  shot "home-empty-$look" $look 4 -mbStarted YES
-  shot "home-$look" $look 4 "${mine[@]}"
-  shot "home-example-$look" $look 4 -mbStarted YES -mbExample YES
-  shot "trip-$look" $look 9 "${mine[@]}" -mbOpen trip
-  shot "journey-$look" $look 12 "${mine[@]}" -mbOpen journey
+  shot "bring-history-$look" $look 4 -mbOpen bring
+  shot "import-steps-$look" $look 4 -mbOpen steps
+  shot "atlas-ready-$look" $look 4 -mbExample YES -mbOpen ready
+  shot "tracking-$look" $look 4 -mbOpen tracking
+  shot "home-empty-$look" $look 4 "${new[@]}"
+  while read -r name wait screen; do shot "$name-$look" $look "$wait" "${mine[@]}" -mbOpen "$screen"; done <<< "$plain"
+  shot "memories-$look" $look 4 "${mine[@]}" -mbToday 2026-06-02 -mbOpen memories
+  for p in 1 2 3 4 5; do shot "recap-$p-$look" $look 9 "${mine[@]}" -mbOpen recap -mbPage $p; done
+  shot "add-journey-$look" $look 9 "${mine[@]}" -mbSheet journey -mbFill YES
+  shot "add-flight-$look" $look 8 "${mine[@]}" -mbSheet flight -mbFill YES
+  shot "edit-trip-$look" $look 5 "${mine[@]}" -mbOpen trip -mbSheet edittrip
+  shot "split-$look" $look 10 "${mine[@]}" -mbOpen journey -mbSheet split
+  shot "edit-journey-$look" $look 5 "${mine[@]}" -mbOpen journey -mbSheet editjourney
+  shot "write-$look" $look 5 "${mine[@]}" -mbOpen memories -mbSheet write
 done
-shot play-light light 7 "${mine[@]}" -mbOpen play
-shot map-light light 9 "${mine[@]}" -mbOpen map
-shot timeline-light light 4 "${mine[@]}" -mbOpen timeline
-shot insights-light light 4 "${mine[@]}" -mbOpen insights
-shot countries-light light 4 "${mine[@]}" -mbOpen countries
-shot timeline-empty-light light 4 -mbStarted YES -mbOpen timeline
+# Nothing there yet, no permission, no connection.
+for s in map timeline insights trips passport memories journals review imports notifications private export; do shot "empty-$s-light" light 4 "${new[@]}" -mbOpen $s; done
+shot "home-example-light" light 4 "${new[@]}" -mbExample YES
+shot "insights-december-light" light 4 "${mine[@]}" -mbToday 2026-12-28 -mbOpen insights
+shot "ready-to-record-light" light 5 "${new[@]}" -mbOpen "ready to record"
+shot "denied-tracking-light" light 5 "${new[@]}" -mbDenied YES -mbOpen trackingon
+shot "denied-recording-light" light 5 "${new[@]}" -mbDenied YES -mbOpen "ready to record"
+shot "denied-settings-light" light 5 "${new[@]}" -mbDenied YES -mbOpen settings
+shot "offline-trip-light" light 5 "${mine[@]}" -mbOffline YES -mbOpen trip
+shot "offline-map-dark" dark 6 "${mine[@]}" -mbOffline YES -mbOpen map
+shot "offline-journey-light" light 6 "${mine[@]}" -mbOffline YES -mbOpen journey
+shot "offline-recap-light" light 7 "${mine[@]}" -mbOffline YES -mbOpen recap -mbPage 2
+shot "offline-place-light" light 5 "${mine[@]}" -mbOffline YES -mbSheet place
+for s in home journey insights activity; do shot "km-$s-light" light 8 "${mine[@]}" -mbUnits kilometers -mbOpen $s; done
 xcrun simctl ui "$sim" content_size accessibility-extra-large
-shot home-large-text light 5 "${mine[@]}"
-shot trip-large-text light 9 "${mine[@]}" -mbOpen trip
-shot home-empty-large-text light 4 -mbStarted YES
+for s in home trip insights day review settings journal flight; do shot "large-$s-light" light 8 "${mine[@]}" -mbOpen $s; done
+shot "large-home-empty-light" light 4 "${new[@]}"
+shot "large-bring-light" light 4 -mbOpen bring
+shot "large-tracking-light" light 4 -mbOpen tracking
 xcrun simctl ui "$sim" content_size large

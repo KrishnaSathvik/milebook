@@ -27,6 +27,9 @@ struct RootView: View {
         .fullScreenCover(isPresented: .init(get: { model.recapYear != nil }, set: { if !$0 { model.recapYear = nil } })) {
             RecapScreen(year: model.recapYear ?? 0)
         }
+        #if DEBUG
+        .sheet(isPresented: .init(get: { model.testSheet != nil }, set: { if !$0 { model.testSheet = nil } })) { TestSheet(name: model.testSheet ?? "") }
+        #endif
         .overlay { if lock.isClosed { LockScreen(lock: lock) } }
         .alert("Something went wrong", isPresented: .init(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
             Button("OK", role: .cancel) {}
@@ -59,6 +62,29 @@ private struct TabsView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 }
+
+#if DEBUG
+/// Opens a sheet by name, for pictures and tests.
+private struct TestSheet: View {
+    @Environment(AppModel.self) private var model
+    let name: String
+
+    var body: some View {
+        let trip = model.atlas.recentTrip?.id ?? UUID(), legs = model.atlas.journeys(in: trip)
+        switch name {
+        case "journey": AddJourneySheet()
+        case "flight": AddFlightSheet()
+        case "edittrip": EditTripSheet(tripID: trip) {}
+        case "split": if legs.count > 4 { SplitSheet(journey: legs[4]) }
+        case "editjourney": if legs.count > 4 { EditJourneySheet(journey: legs[4]) }
+        case "write": EntrySheet(entry: model.newEntry(on: model.today, trip: nil), isNew: true)
+        case "place": PlacePicker(title: "Where to?") { _ in }
+        case "airport": AirportPicker { _ in }
+        default: EmptyView()
+        }
+    }
+}
+#endif
 
 private struct TabContent: View {
     @Environment(AppModel.self) private var model

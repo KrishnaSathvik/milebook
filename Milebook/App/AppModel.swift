@@ -18,6 +18,8 @@ final class AppModel {
     var startPath: [Page] = []
     /// The year in the recap that is open, over everything else.
     var recapYear: Int?
+    /// A sheet that is opened for a picture or a test.
+    var testSheet: String?
     /// Something the person should know, in one sentence.
     var problem: String?
     /// True while a dark photo or a dark map is behind the clock and battery.
@@ -48,6 +50,7 @@ final class AppModel {
         self.today = today
         if testing {
             settings.hasStarted = arguments.bool(forKey: "mbStarted")
+            settings.tracks = arguments.bool(forKey: "mbTracks")
             if let unit = arguments.string(forKey: "mbUnits") { settings.units = .init(rawValue: unit) ?? .automatic }
         }
         do {
@@ -61,7 +64,11 @@ final class AppModel {
         tracker.model = self
         Task {
             await reload()
-            if testing { open(arguments.string(forKey: "mbOpen") ?? "") }
+            if testing {
+                open(arguments.string(forKey: "mbOpen") ?? "")
+                testSheet = arguments.string(forKey: "mbSheet")
+                if let file = arguments.string(forKey: "mbFile") { importer.open([URL(filePath: file)]) }
+            }
             await StreetTiles.refresh()
             tracker.wakeUp()
         }
@@ -205,6 +212,8 @@ final class AppModel {
             (report.journeys, report.needsCheck) = (atlas.journeys.count, 12)
             startPath = [.bringHistory, .atlasReady(ImportOutcome(report: report, sourceID: UUID(), trips: 3, newCountries: 8, newStates: 25))]
         case "tracking": startPath = [.tracking]
+        case "trackingon": settings.tracks = true; show(.insights, [.settings, .tracking])
+        case "importing": startPath = [.bringHistory, .importing]
         case "trip": if let trip { show(.home, [.trip(trip, playing: false)]) }
         case "play": if let trip { show(.home, [.trip(trip, playing: true)]) }
         case "journey": if legs.count > 4 { show(.home, [.trip(trip!, playing: false), .journey(legs[4].id)]) }
@@ -240,6 +249,10 @@ final class AppModel {
         case "imports": show(.insights, [.settings, .imports])
         case "export": show(.insights, [.settings, .export])
         case "credits": show(.insights, [.settings, .credits])
+        case "seattle": if let j = atlas.journeys.last(where: { $0.mode == .train }) { show(.home, [.journey(j.id)]) }
+        case "country": show(.home, [.places(.countries), .spot(.country("IS"))])
+        case "airport": show(.insights, [.places(.airports), .spot(.airport("SFO"))])
+        case "ready to record": show(.map, [.recording])
         case "notifications": show(.home, [.notifications])
         case _ where screen.hasPrefix("recap"): recapYear = 2026
         case "map", "timeline", "insights": tab = Tab(rawValue: screen) ?? .home

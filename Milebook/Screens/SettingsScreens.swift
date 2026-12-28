@@ -376,8 +376,8 @@ struct NotificationsScreen: View {
         TitledPage(title: "Notifications", detail: model.notices.isEmpty ? "Nothing new. A finished journey, a first visit to a state or a trip that needs a look will show up here." : nil) {
             ForEach(model.notices) { n in
                 Hairline()
-                if let page = page(n) {
-                    Button { page() } label: { row(n, true) }.buttonStyle(RowButtonStyle()).accessibilityIdentifier("notice-\(n.kind.rawValue)")
+                if let open = target(n) {
+                    Button { open() } label: { row(n, true) }.buttonStyle(RowButtonStyle()).accessibilityIdentifier("notice-\(n.kind.rawValue)")
                 } else { row(n, false) }
             }
         }
@@ -420,7 +420,7 @@ struct NotificationsScreen: View {
         }
     }
 
-    private func page(_ n: Notice) -> (() -> Void)? {
+    private func target(_ n: Notice) -> (() -> Void)? {
         func go(_ p: Page) -> () -> Void { { model.go(p) } }
         switch n.kind {
         case .importDone: return go(.imports)
