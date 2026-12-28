@@ -27,20 +27,20 @@ private struct JourneyRow: Codable, FetchableRecord, PersistableRecord {
     static let databaseTableName = "journey"
     var id: UUID, tripID: UUID?, sourceID: UUID, fromPlaceID: UUID?, toPlaceID: UUID?
     var mode: String, startedAt: Date, endedAt: Date, timeZone: String
-    var recordedMeters: Double, estimatedMeters: Double, needsCheck: Bool, leftOut: Bool
+    var recordedMeters: Double, estimatedMeters: Double, movingTime: Double?, needsCheck: Bool, leftOut: Bool
 
     init(_ j: Journey) {
         (id, tripID, sourceID, fromPlaceID, toPlaceID) = (j.id, j.tripID, j.sourceID, j.fromPlaceID, j.toPlaceID)
         (mode, startedAt, endedAt, timeZone) = (j.mode.rawValue, j.startedAt, j.endedAt, j.timeZone)
         (recordedMeters, estimatedMeters) = (j.distance.recorded, j.distance.estimated)
-        (needsCheck, leftOut) = (j.needsCheck, j.leftOut)
+        (movingTime, needsCheck, leftOut) = (j.movingTime, j.needsCheck, j.leftOut)
     }
 
     var journey: Journey {
         Journey(id: id, tripID: tripID, sourceID: sourceID, fromPlaceID: fromPlaceID, toPlaceID: toPlaceID,
                 mode: TravelMode(rawValue: mode) ?? .unknown, startedAt: startedAt, endedAt: endedAt, timeZone: timeZone,
                 distance: DistanceSum(recorded: recordedMeters, estimated: estimatedMeters),
-                needsCheck: needsCheck, leftOut: leftOut)
+                movingTime: movingTime, needsCheck: needsCheck, leftOut: leftOut)
     }
 }
 
@@ -137,6 +137,7 @@ public final class TravelStore: Sendable {
                 t.column("timeZone", .text).notNull()
                 t.column("recordedMeters", .double).notNull().check { $0 >= 0 }
                 t.column("estimatedMeters", .double).notNull().check { $0 >= 0 }
+                t.column("movingTime", .double)
                 t.column("needsCheck", .boolean).notNull()
                 t.column("leftOut", .boolean).notNull()
             }

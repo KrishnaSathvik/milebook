@@ -110,6 +110,8 @@ public struct Journey: Hashable, Codable, Identifiable, Sendable {
     public var timeZone: String
     /// Miles with location samples behind them, and miles that were worked out. Both in meters.
     public var distance: DistanceSum
+    /// Time on the move, in seconds, without the stops. Nil when it isn't known.
+    public var movingTime: Double?
     /// True until the person has settled a problem with it.
     public var needsCheck: Bool
     /// The person chose to keep it out of the totals.
@@ -117,7 +119,7 @@ public struct Journey: Hashable, Codable, Identifiable, Sendable {
 
     public init(id: UUID = UUID(), tripID: UUID? = nil, sourceID: UUID, fromPlaceID: UUID? = nil, toPlaceID: UUID? = nil,
                 mode: TravelMode, startedAt: Date, endedAt: Date, timeZone: String, distance: DistanceSum,
-                needsCheck: Bool = false, leftOut: Bool = false) {
+                movingTime: Double? = nil, needsCheck: Bool = false, leftOut: Bool = false) {
         self.id = id
         self.tripID = tripID
         self.sourceID = sourceID
@@ -128,6 +130,7 @@ public struct Journey: Hashable, Codable, Identifiable, Sendable {
         self.endedAt = endedAt
         self.timeZone = timeZone
         self.distance = distance
+        self.movingTime = movingTime
         self.needsCheck = needsCheck
         self.leftOut = leftOut
     }

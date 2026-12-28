@@ -11,6 +11,9 @@ struct TripScreen: View {
     @State private var opensMap = false
     @State private var renames = false
     @State private var newName = ""
+    /// True once the cover photo has scrolled away from behind the clock.
+    @State private var isPastCover = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         if let detail = model.trip(tripID) {
@@ -29,6 +32,12 @@ struct TripScreen: View {
         ScrollView {
             VStack(spacing: 0) {
                 cover(detail)
+                    .background {
+                        GeometryReader { space in
+                            let past = space.frame(in: .named("trip")).maxY < 100
+                            Color.clear.onChange(of: past, initial: true) { isPastCover = past }
+                        }
+                    }
                 map(detail)
                 ForEach(detail.legs) { leg in
                     NavigationLink(value: Page.journey(tripID: tripID, journeyID: leg.id)) { row(leg) }
@@ -38,8 +47,16 @@ struct TripScreen: View {
                 }
             }
         }
+        .coordinateSpace(.named("trip"))
         .ignoresSafeArea(edges: .top)
-        .overlay(alignment: .top) { topButtons(detail) }
+        .overlay(alignment: .top) {
+            topButtons(detail)
+                .background(isPastCover ? MB.Colors.background : .clear, ignoresSafeAreaEdges: .top)
+        }
+        .onAppear { model.hasLightStatusBar = detail.trip.coverPhoto != nil && !isPastCover }
+        .onChange(of: isPastCover) { model.hasLightStatusBar = detail.trip.coverPhoto != nil && !isPastCover }
+        .onChange(of: opensMap) { model.hasLightStatusBar = !opensMap && detail.trip.coverPhoto != nil && !isPastCover }
+        .onDisappear { model.hasLightStatusBar = false }
         .fullScreenCover(isPresented: $opensMap) { FullMap(title: detail.trip.name, detail: detail) }
         .alert("Rename trip", isPresented: $renames) {
             TextField("Trip name", text: $newName)
@@ -91,7 +108,7 @@ struct TripScreen: View {
         .padding(.top, 118)
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, minHeight: hasPhoto ? 262 : 0, alignment: .bottomLeading)
-        .background { if let photo = detail.trip.coverPhoto { CoverPhoto(name: photoAsset(photo)) } }
+        .background { if let photo = detail.trip.coverPhoto { CoverPhoto(name: photoAsset(photo), shadesTop: true) } }
     }
 
     private func map(_ detail: TripDetail) -> some View {
@@ -106,16 +123,19 @@ struct TripScreen: View {
     }
 
     private func row(_ leg: TripDetail.Leg) -> some View {
-        HStack(spacing: 0) {
-            Text(DateText.day(leg.journey.startedAt, timeZone: leg.journey.timeZone)).mbType(.label)
-                .foregroundStyle(MB.Colors.textSecondary)
-                .frame(minWidth: 52, alignment: .leading)
-            FromTo(from: leg.from?.name ?? "Unknown place", to: leg.to?.name ?? "Unknown place")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-            Text(model.text.text(leg.journey.distance.total)).mbType(.label)
+        // At the largest text sizes the date goes above the places.
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 0))
+        return HStack(spacing: 0) {
+            layout {
+                Text(DateText.day(leg.journey.startedAt, timeZone: leg.journey.timeZone)).mbType(.label, maxLines: 1)
+                    .foregroundStyle(MB.Colors.textSecondary)
+                    .frame(minWidth: 52, alignment: .leading)
+                FromTo(from: leg.from?.name ?? "Unknown place", to: leg.to?.name ?? "Unknown place")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .layoutPriority(1)
+            Text(model.text.text(leg.journey.distance.total)).mbType(.label, maxLines: 1)
                 .foregroundStyle(MB.Colors.textPrimary)
-                .lineLimit(1)
                 .fixedSize()
                 .padding(.leading, MB.Spacing.tight)
             Chevron().padding(.leading, 9)

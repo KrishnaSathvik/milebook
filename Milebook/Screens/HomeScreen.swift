@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeScreen: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         ScrollView {
@@ -26,13 +27,15 @@ struct HomeScreen: View {
                 if model.home.isEmpty { empty } else { full }
             }
         }
+        .coversStatusBar()
     }
 
     private func miles(_ caption: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(model.text.text(model.home.totals.lifetime.total)).mbType(.homeMiles)
                 .foregroundStyle(MB.Colors.textPrimary)
-                .padding(.vertical, -6)
+                .padding(.top, -2)
+                .padding(.bottom, -5)
             Text(caption).mbType(.body).foregroundStyle(MB.Colors.textSecondary)
         }
         .padding(.horizontal, 18)
@@ -49,19 +52,21 @@ struct HomeScreen: View {
             .padding(.top, 7)
 
         WorldMap(flights: home.flights, cities: home.places.cities.map(\.coordinate), latest: home.recentTrip?.end?.coordinate)
-            .padding(.top, 14)
+            .padding(.top, 17)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("World map with \(home.flights.count) flight routes and \(home.places.cities.count) cities.")
 
-        HStack(spacing: 0) {
+        // At the largest text sizes the three counts go under each other.
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: MB.Spacing.row)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
             count(home.places.countries.count, "Countries", .countries)
-            divider
+            if !textSize.isAccessibilitySize { divider }
             count(home.places.states.count, "States", .states)
-            divider
+            if !textSize.isAccessibilitySize { divider }
             count(home.places.cities.count, "Cities", .cities)
         }
         .padding(.leading, 18)
-        .padding(.top, 21)
+        .padding(.top, 17)
 
         if let trip = home.recentTrip { recent(trip) }
     }
@@ -114,7 +119,7 @@ struct HomeScreen: View {
             }
         }
         .padding(.horizontal, MB.Spacing.margin)
-        .padding(.top, 18)
+        .padding(.top, 17)
         .padding(.bottom, 17)
     }
 

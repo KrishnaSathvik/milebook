@@ -24,6 +24,7 @@ import Testing
         #expect(home.recentTrip?.trip.name == "Colorado loop")
         #expect(home.recentTrip?.stops.map(\.name) == ["Denver", "Estes Park", "Steamboat Springs", "Glenwood Springs", "Aspen", "Vail"])
         #expect(home.recentTrip?.end?.name == "Denver")
+        #expect(home.recentTrip?.legs[4].journey.movingTime == 11_100)
         let route = home.recentTrip!.legs.flatMap(\.route).reduce(0) { $0 + $1.meters }
         #expect(text.whole(route) == 552)
     }

@@ -12,9 +12,12 @@ struct WelcomeScreen: View {
                     Text("MILEBOOK").mbType(.welcomeWordmark).foregroundStyle(MB.Colors.textPrimary)
                     Text("Your life in miles").mbType(.body).foregroundStyle(MB.Colors.textSecondary)
                         .padding(.top, 2)
-                    Text("Where\nhave you\nbeen?").mbType(.welcomeQuestion).foregroundStyle(MB.Colors.textPrimary)
-                        .lineSpacing(-4)
-                        .padding(.top, 18)
+                    VStack(alignment: .leading, spacing: -11) {
+                        ForEach(["Where", "have you", "been?"], id: \.self) { Text($0).mbType(.welcomeQuestion, maxLines: 1) }
+                    }
+                        .foregroundStyle(MB.Colors.textPrimary)
+                        .padding(.top, 16)
+                        .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Where have you been?")
                         .accessibilityAddTraits(.isHeader)
                 }

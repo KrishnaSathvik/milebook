@@ -11,6 +11,7 @@ struct MapScreen: View {
     var body: some View {
         if let detail = model.home.recentTrip {
             ReliefMap(route: detail.legs.flatMap(\.route), stops: mapStops(detail), isInteractive: true,
+                      covered: UIEdgeInsets(top: 60, left: 0, bottom: 104, right: 0),
                       summary: "\(detail.trip.name) on a map, \(model.text.spoken(detail.distance)).")
                 .ignoresSafeArea(edges: .top)
                 .overlay(alignment: .bottom) {
@@ -69,6 +70,7 @@ struct TimelineScreen: View {
                 .padding(.horizontal, 18)
                 .padding(.top, MB.Spacing.section)
             }
+            .coversStatusBar()
         } else {
             NothingYet(title: "Timeline", explanation: "Pick any day and see where you were.")
         }
@@ -107,6 +109,7 @@ struct InsightsScreen: View {
                 .padding(.horizontal, 18)
                 .padding(.top, MB.Spacing.section)
             }
+            .coversStatusBar()
         } else {
             NothingYet(title: "Insights", explanation: "Your miles by year, month and way of traveling will show here.")
         }
@@ -123,7 +126,7 @@ struct PlacesScreen: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 BackButton().padding(.leading, -5)
-                PageTitle(title: title, detail: "\(names.count) visited. Places you only passed through don't count.")
+                PageTitle(title: title, detail: list == .states ? "\(names.count) visited. States you only passed through don't count." : "\(names.count) visited")
                     .padding(.bottom, MB.Spacing.margin)
                 ForEach(names, id: \.self) { name in
                     Hairline()
@@ -134,6 +137,7 @@ struct PlacesScreen: View {
             .padding(.horizontal, 18)
             .padding(.top, 3)
         }
+        .coversStatusBar()
     }
 
     private var title: String {
@@ -165,6 +169,7 @@ struct NotificationsScreen: View {
             .padding(.horizontal, 18)
             .padding(.top, 3)
         }
+        .coversStatusBar()
     }
 }
 
@@ -198,6 +203,7 @@ struct CreditsScreen: View {
             .padding(.horizontal, 18)
             .padding(.top, 3)
         }
+        .coversStatusBar()
     }
 }
 

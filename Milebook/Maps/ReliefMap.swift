@@ -16,6 +16,8 @@ struct ReliefMap: UIViewRepresentable {
     var stops: [MapStop]
     var lineWidth = MB.RouteWidth.tripOverview
     var isInteractive = false
+    /// Parts of the map that something else sits on top of.
+    var covered = UIEdgeInsets.zero
     /// Goes up by one each time the route should be drawn from its start.
     var playCount = 0
     /// What VoiceOver says for the whole map.
@@ -27,7 +29,7 @@ struct ReliefMap: UIViewRepresentable {
 
     func updateUIView(_ view: ReliefMapView, context: Context) {
         view.accessibilityLabel = summary
-        view.show(route: route, stops: stops, lineWidth: lineWidth, isInteractive: isInteractive)
+        view.show(route: route, stops: stops, lineWidth: lineWidth, isInteractive: isInteractive, covered: covered)
         view.play(count: playCount, reduceMotion: reduceMotion)
     }
 
@@ -41,6 +43,7 @@ final class ReliefMapView: UIView, MLNMapViewDelegate {
     private var stops: [MapStop] = []
     private var lineWidth: CGFloat = 0
     private var fittedSize = CGSize.zero
+    private var covered = UIEdgeInsets.zero
     private var styleKey = ""
 
     private var clock: CADisplayLink?
@@ -60,6 +63,7 @@ final class ReliefMapView: UIView, MLNMapViewDelegate {
         map.allowsTilting = false
         map.maximumZoomLevel = 13
         map.minimumZoomLevel = 0.5
+        map.automaticallyAdjustsContentInset = false
         map.delegate = self
         addSubview(map)
         marks.isUserInteractionEnabled = false
@@ -79,8 +83,10 @@ final class ReliefMapView: UIView, MLNMapViewDelegate {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func show(route: [RoutePiece], stops: [MapStop], lineWidth: CGFloat, isInteractive: Bool) {
+    func show(route: [RoutePiece], stops: [MapStop], lineWidth: CGFloat, isInteractive: Bool, covered: UIEdgeInsets) {
         map.isUserInteractionEnabled = isInteractive
+        self.covered = covered
+        marks.covered = covered
         guard route != self.route || stops != self.stops || lineWidth != self.lineWidth else { return }
         (self.route, self.stops, self.lineWidth) = (route, stops, lineWidth)
         styleKey = ""
@@ -109,11 +115,18 @@ final class ReliefMapView: UIView, MLNMapViewDelegate {
             box = (min(box.south, c.latitude), min(box.west, c.longitude), max(box.north, c.latitude), max(box.east, c.longitude))
         }
         // Room at the sides for names, which are longer than they are high.
-        let side = min(bounds.width * 0.215, 120), edge = min(bounds.height * 0.13, 90)
-        map.setVisibleCoordinateBounds(
-            MLNCoordinateBounds(sw: CLLocationCoordinate2D(latitude: box.south, longitude: box.west),
-                                ne: CLLocationCoordinate2D(latitude: box.north, longitude: box.east)),
-            edgePadding: UIEdgeInsets(top: edge, left: side, bottom: edge, right: side), animated: false, completionHandler: nil)
+        let free = bounds.inset(by: covered)
+        let side = min(free.width * 0.215, 120), edge = min(free.height * 0.13, 90)
+        func down(_ latitude: Double) -> Double { (1 - asinh(tan(latitude * .pi / 180)) / .pi) / 2 }
+        let wide = max((box.east - box.west) / 360, 1e-6), high = max(down(box.south) - down(box.north), 1e-6)
+        let world = min((free.width - 2 * side) / wide, (free.height - 2 * edge) / high) // width of the whole world, in points
+        let zoom = min(max(log2(world / 512), 0.5), 12)
+        let used = 512 * pow(2, zoom)
+        // The middle of the route goes to the middle of the part that nothing covers.
+        let x = (box.west + box.east) / 2 - (free.midX - bounds.midX) / used * 360
+        let y = (down(box.south) + down(box.north)) / 2 - (free.midY - bounds.midY) / used
+        let latitude = atan(sinh(.pi * (1 - 2 * y))) * 180 / .pi
+        map.setCenter(CLLocationCoordinate2D(latitude: latitude, longitude: x), zoomLevel: zoom, animated: false)
     }
 
     // MARK: Style

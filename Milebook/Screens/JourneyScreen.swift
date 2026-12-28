@@ -19,6 +19,7 @@ struct JourneyScreen: View {
                 }
             }
         }
+        .coversStatusBar()
     }
 
     @ViewBuilder private func content(_ leg: TripDetail.Leg, day: Int, of days: Int) -> some View {
@@ -37,7 +38,7 @@ struct JourneyScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 28) {
                 Text(model.text.text(journey.distance.total)).mbType(.sheetTitle)
-                Text(DateText.duration(journey.endedAt.timeIntervalSince(journey.startedAt))).mbType(.tripName)
+                Text(DateText.duration(journey.movingTime ?? journey.endedAt.timeIntervalSince(journey.startedAt))).mbType(.tripName)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(MB.Colors.textPrimary)

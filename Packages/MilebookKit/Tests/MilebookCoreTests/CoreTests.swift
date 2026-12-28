@@ -123,6 +123,7 @@ private let us = Locale(identifier: "en_US")
         #expect(DateText.range(d(2026, 7, 30), d(2026, 8, 2), timeZone: z, locale: us) == "Jul 30 to Aug 2, 2026")
         #expect(DateText.range(d(2025, 12, 30), d(2026, 1, 2), timeZone: z, locale: us) == "Dec 30, 2025 to Jan 2, 2026")
         #expect(DateText.range(d(2026, 8, 4), d(2026, 8, 4), timeZone: z, locale: us) == "Aug 4, 2026")
+        #expect(DateText.time(ExampleData.date(2026, 8, 8, 8, 40), timeZone: z, locale: us) == "8:40\u{00A0}AM")
         #expect(DateText.duration(3 * 3600 + 5 * 60) == "3 h 5 min")
     }
 }

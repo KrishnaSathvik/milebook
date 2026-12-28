@@ -14,6 +14,7 @@ final class MapMarksView: UIView {
     var moving: CGPoint?
     var linePoints: [CGPoint] = []
     var metersPerPoint: Double = 0
+    var covered = UIEdgeInsets.zero
 
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
@@ -129,8 +130,10 @@ final class MapMarksView: UIView {
         let width = Double(whole) * unit.0 / metersPerPoint
         let label = font(10.5, .semibold)
         let height = label.lineHeight + 9
-        let y = bounds.height - 13
-        let spots = [CGRect(x: bounds.width - 28 - width, y: y - height, width: width, height: height),
+        let y = bounds.height - covered.bottom - 13
+        // The last number and its unit stick out past the end of the bar.
+        let sticksOut = measure("\(whole)", label).width / 2 + measure(" " + unit.1, label).width
+        let spots = [CGRect(x: bounds.width - 6 - sticksOut - width, y: y - height, width: width, height: height),
                      CGRect(x: 24, y: y - height, width: width, height: height)]
         // Whichever corner the route leaves free.
         let spot = spots.min { a, b in busy(a, taken) < busy(b, taken) }!

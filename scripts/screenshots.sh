@@ -5,7 +5,7 @@ set -euo pipefail
 app="$1"; out="$2"; sim="$3"; id=com.krishnasathvik.milebook
 mkdir -p "$out"
 xcrun simctl install "$sim" "$app"
-xcrun simctl status_bar "$sim" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 --operatorName ""
+xcrun simctl status_bar "$sim" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3 --operatorName ""
 
 shot() { # name, light or dark, seconds to wait, launch arguments
   local name="$1" look="$2" wait="$3"; shift 3

@@ -14,9 +14,9 @@ struct TabBar: View {
                 Button { select(tab) } label: {
                     VStack(spacing: 3) {
                         Image(systemName: active ? tab.activeSymbol : tab.symbol)
-                            .font(.system(size: 21, weight: active ? .semibold : .regular))
+                            .font(.system(size: 20, weight: active ? .semibold : .regular))
                             .frame(height: MB.Size.tabIcon)
-                        Text(tab.title).mbType(.tabLabel).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(tab.title).mbType(.tabLabel, maxLines: 1)
                     }
                     .foregroundStyle(active ? MB.Colors.accentText : MB.Colors.textSecondary)
                     .frame(maxWidth: .infinity)
@@ -161,7 +161,7 @@ struct Hairline: View {
 struct Chevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: 11.5, weight: .semibold))
             .foregroundStyle(MB.Colors.textSecondary)
             .accessibilityHidden(true)
     }
@@ -199,9 +199,9 @@ struct StatValue: View {
     let name: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: -2.5) {
             Text(value.formatted()).mbType(.statValue).foregroundStyle(MB.Colors.textPrimary)
-            Text(name).mbType(.label).foregroundStyle(MB.Colors.textSecondary).lineLimit(1).minimumScaleFactor(0.6)
+            Text(name).mbType(.label, maxLines: 1).foregroundStyle(MB.Colors.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -224,8 +224,14 @@ struct RecordedEstimated: View {
         .accessibilityLabel(text.spoken(sum))
     }
 
-    private func recorded(_ value: Int) -> some View { part(value, "recorded", dash: []) }
-    private func estimated(_ value: Int) -> some View { part(value, "estimated", dash: [3.4, 5.2]) }
+    // A kind with no miles is left out, unless there are no miles at all.
+    @ViewBuilder private func recorded(_ value: Int) -> some View {
+        if value > 0 || sum.total == 0 { part(value, "recorded", dash: []) }
+    }
+
+    @ViewBuilder private func estimated(_ value: Int) -> some View {
+        if value > 0 { part(value, "estimated", dash: [3.4, 5.2]) }
+    }
 
     private func part(_ value: Int, _ name: String, dash: [CGFloat]) -> some View {
         HStack(spacing: 7) {
@@ -276,6 +282,8 @@ struct PhotoCard<Corner: View>: View {
 /// A photo that fills its space, with the fade that keeps text readable.
 struct CoverPhoto: View {
     let name: String
+    /// A soft shade at the top as well, for a clock and battery that sit on the photo.
+    var shadesTop = false
 
     var body: some View {
         GeometryReader { space in
@@ -286,6 +294,13 @@ struct CoverPhoto: View {
                 .clipped()
                 .overlay(alignment: .bottom) {
                     MB.Colors.photoFade.frame(height: space.size.height * 0.68)
+                }
+                .overlay(alignment: .top) {
+                    if shadesTop {
+                        LinearGradient(colors: [MB.Colors.photoScrim.opacity(0.5), MB.Colors.photoScrim.opacity(0)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: 120)
+                    }
                 }
         }
         .accessibilityHidden(true)
@@ -323,6 +338,7 @@ struct NothingYet: View {
             .padding(.horizontal, MB.Spacing.margin)
             .padding(.top, MB.Spacing.section)
         }
+        .coversStatusBar()
     }
 }
 

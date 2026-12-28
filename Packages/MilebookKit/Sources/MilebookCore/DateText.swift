@@ -12,6 +12,7 @@ public enum DateText {
 
     public static func time(_ date: Date, timeZone: String, locale: Locale = .current) -> String {
         date.formatted(style(timeZone, locale).hour().minute())
+            .replacingOccurrences(of: "\u{202F}", with: "\u{00A0}") // the thin space all but closes up in bold type
     }
 
     /// In US English this reads "Aug 4 to 9, 2026". Elsewhere it follows the phone's own order.

@@ -64,6 +64,6 @@ struct WorldMap: View {
 
     /// Dots that would run into each other are drawn once, so a well-traveled region stays readable.
     private func spread(_ points: [CGPoint], awayFrom ends: [CGPoint]) -> [CGPoint] {
-        unique(points, apart: 4.6).filter { p in !ends.contains { hypot($0.x - p.x, $0.y - p.y) < 4.5 } }
+        unique(points, apart: 3.4).filter { p in !ends.contains { hypot($0.x - p.x, $0.y - p.y) < 4.2 } }
     }
 }

@@ -27,6 +27,12 @@ final class AppModel {
     /// Something the person should know, in one sentence.
     var problem: String?
 
+    /// True while a dark photo is behind the clock and battery.
+    var hasLightStatusBar = false {
+        didSet { if hasLightStatusBar != oldValue { statusBarChanged?(hasLightStatusBar) } }
+    }
+    @ObservationIgnored var statusBarChanged: ((Bool) -> Void)?
+
     let text = DistanceText()
     /// Hidden only while taking pictures to compare with the design.
     let showsExampleNote: Bool

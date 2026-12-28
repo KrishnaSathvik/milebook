@@ -102,8 +102,8 @@ public struct ExampleData: Sendable {
     private mutating func addColorado(_ encoded: [String]) {
         trips.append(Trip(id: Self.coloradoTripID, name: "Colorado loop", coverPhoto: "example-maroon-bells"))
         let stops = ["Denver", "Estes Park", "Steamboat Springs", "Glenwood Springs", "Aspen", "Vail", "Denver"]
-        let times: [(hour: Int, minute: Int, hours: Double)] = [
-            (9, 5, 1.7), (8, 30, 4.4), (10, 10, 2.6), (14, 20, 1.1), (8, 40, 4.9), (11, 15, 1.9),
+        let times: [(hour: Int, minute: Int, hours: Double, moving: Double)] = [
+            (9, 5, 1.9, 98), (8, 30, 6.2, 232), (10, 10, 3.1, 141), (14, 20, 1.2, 62), (8, 40, 4.9, 185), (11, 15, 2.4, 108),
         ]
         for (index, line) in encoded.enumerated() {
             let points = Polyline.decode(line)
@@ -111,6 +111,7 @@ public struct ExampleData: Sendable {
             add(.car, Self.date(2026, 8, 4 + index, t.hour, t.minute), hours: t.hours,
                 recorded: Geo.length(of: points), from: place(stops[index]), to: place(stops[index + 1]),
                 trip: Self.coloradoTripID)
+            journeys[journeys.count - 1].movingTime = t.moving * 60
             routes[journeys.last!.id] = [RoutePiece(isEstimated: false, points: points)]
         }
     }

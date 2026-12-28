@@ -343,10 +343,12 @@ extension MB.TypeToken {
 
 private struct TypeTokenModifier: ViewModifier {
     private let token: MB.TypeToken
+    private let maxLines: Int?
     @ScaledMetric private var size: CGFloat
 
-    init(token: MB.TypeToken) {
+    init(token: MB.TypeToken, maxLines: Int?) {
         self.token = token
+        self.maxLines = token.staysOnOneLine ? 1 : maxLines
         _size = ScaledMetric(wrappedValue: token.size, relativeTo: token.scalesWith)
     }
 
@@ -356,15 +358,15 @@ private struct TypeTokenModifier: ViewModifier {
             .font(token.font(size: size))
             .tracking(token.tracking * growth)
             .lineSpacing(token.lineSpacing * growth)
-            .lineLimit(token.staysOnOneLine ? 1 : nil)
-            .minimumScaleFactor(token.staysOnOneLine ? 0.4 : 1)
+            .lineLimit(maxLines)
+            .minimumScaleFactor(token.staysOnOneLine ? 0.4 : (maxLines == nil ? 1 : 0.6))
     }
 }
 
 extension View {
-    /// Applies a Milebook text style, including Dynamic Type.
-    func mbType(_ token: MB.TypeToken) -> some View {
-        modifier(TypeTokenModifier(token: token))
+    /// Applies a Milebook text style, including Dynamic Type. With `maxLines`, the text shrinks a little before it is cut.
+    func mbType(_ token: MB.TypeToken, maxLines: Int? = nil) -> some View {
+        modifier(TypeTokenModifier(token: token, maxLines: maxLines))
     }
 }
 
