@@ -227,3 +227,37 @@ private let mile = DistanceUnit.miles.meters
         #expect(r.check(now: d.end.addingTimeInterval(1200)) == .arrived)
     }
 }
+
+@Suite struct RoadTests {
+    @Test func signsOnTheWay() throws {
+        let example = try ExampleData()
+        let legs = example.journeys.filter { $0.tripID == ExampleData.coloradoTripID }.map { example.routes[$0.id]!.flatMap(\.points) }
+        #expect(Roads.shared.along(legs[5], limit: 1).map(\.number) == ["70"]) // Vail to Denver
+        #expect(Roads.shared.along(legs[4], limit: 1).map(\.number) == ["24"]) // Aspen to Vail
+        let near = Roads.shared.nearby(legs[4], south: 38.9, west: -107.2, north: 39.9, east: -106.0, except: [])
+        #expect(near?.number == "70")
+    }
+
+    @Test func shortDistances() {
+        let text = DistanceText(unit: .miles, locale: Locale(identifier: "en_US"))
+        #expect(text.short(3.8 * 1609.344) == "3.8 mi" && text.short(38 * 1609.344) == "38 mi" && text.tenths(19.7 * 1609.344) == "19.7 mi")
+        #expect(text.height(3686.5) == "12,095 ft")
+    }
+}
+
+@Suite struct USMapTests {
+    @Test(arguments: [("CO", 39.74, -104.99), ("AK", 61.2, -149.9), ("HI", 19.7, -155.1), ("FL", 28.5, -81.4)])
+    func placesLandInTheirState(code: String, latitude: Double, longitude: Double) throws {
+        #expect(USMap.shared.states.count == 50)
+        let p = USMap.point(Coordinate(latitude, longitude), state: code)
+        let inside = try #require(USMap.shared.states[code]).contains { ring in
+            var result = false, j = ring.count - 1
+            for i in ring.indices {
+                if (ring[i].y > p.y) != (ring[j].y > p.y), p.x < (ring[j].x - ring[i].x) * (p.y - ring[i].y) / (ring[j].y - ring[i].y) + ring[i].x { result.toggle() }
+                j = i
+            }
+            return result
+        }
+        #expect(inside)
+    }
+}

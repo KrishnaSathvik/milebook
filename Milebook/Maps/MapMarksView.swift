@@ -1,3 +1,4 @@
+import MilebookCore
 import SwiftUI
 import UIKit
 
@@ -5,6 +6,7 @@ import UIKit
 final class MapMarksView: UIView {
     struct Stop {
         var name: String
+        var detail: String?
         var point: CGPoint
         var isCurrent: Bool
     }
@@ -15,19 +17,62 @@ final class MapMarksView: UIView {
     var linePoints: [CGPoint] = []
     var metersPerPoint: Double = 0
     var covered = UIEdgeInsets.zero
+    /// Mountains with their heights.
+    var peaks: [Stop] = []
+    var signs: [(sign: RoadSign, point: CGPoint)] = []
+    /// Where a flight is halfway, and which way it goes there.
+    var plane: (point: CGPoint, angle: CGFloat)?
+    /// The orange spot as a pin instead of a dot.
+    var usesPin = false
+    var pulses = false
+    /// Who made the street data. Their license asks for it on the map itself.
+    var credit: String?
+    private let pulse = CAShapeLayer()
+
+    /// A soft ring that grows and fades around the place where you are now.
+    func updatePulse() {
+        guard pulses, let moving else { pulse.removeFromSuperlayer(); return }
+        if pulse.superlayer == nil {
+            let ring = UIBezierPath(ovalIn: CGRect(x: -23, y: -23, width: 46, height: 46))
+            ring.append(UIBezierPath(ovalIn: CGRect(x: -9.5, y: -9.5, width: 19, height: 19)))
+            pulse.path = ring.cgPath
+            pulse.fillRule = .evenOdd
+            layer.addSublayer(pulse)
+            let size = CABasicAnimation(keyPath: "transform.scale"), fade = CABasicAnimation(keyPath: "opacity"), both = CAAnimationGroup()
+            (size.fromValue, size.toValue, fade.fromValue, fade.toValue) = (0.8, 1.15, 1, 0.35)
+            (both.animations, both.duration, both.autoreverses, both.repeatCount) = ([size, fade], 1.4, true, .infinity)
+            both.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            both.isRemovedOnCompletion = false
+            pulse.add(both, forKey: "pulse")
+        }
+        pulse.fillColor = color(MB.Colors.selected).withAlphaComponent(0.3).cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pulse.position = moving
+        CATransaction.commit()
+    }
 
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
+        for (sign, point) in signs where bounds.contains(point) { shield(sign, point) }
+        if let plane { flight(context, plane.point, plane.angle) }
         for stop in stops where !stop.isCurrent { ring(context, stop.point) }
         for stop in stops where stop.isCurrent { currentDot(context, stop.point) }
         var taken = stops.map { CGRect(x: $0.point.x - 9, y: $0.point.y - 9, width: 18, height: 18) }
+        taken += signs.map { CGRect(x: $0.point.x - 14, y: $0.point.y - 14, width: 28, height: 28) }
+        if let moving { taken.append(CGRect(x: moving.x - 14, y: moving.y - (usesPin ? 34 : 14), width: 28, height: usesPin ? 40 : 28)) }
         // The end of the route gets the first pick, then the others from the outside in.
         let middle = CGPoint(x: bounds.midX, y: bounds.midY)
         for stop in stops.sorted(by: { ($0.isCurrent ? 1 : 0, abs($0.point.x - middle.x)) > ($1.isCurrent ? 1 : 0, abs($1.point.x - middle.x)) }) {
             if let place = name(stop, avoiding: taken) { taken.append(place) }
         }
+        for peak in peaks { if let place = mountain(peak, avoiding: taken) { taken.append(place) } }
         scaleBar(context, avoiding: taken)
-        if let moving { currentDot(context, moving) }
+        if let moving { if usesPin { drawPin(context, moving) } else { currentDot(context, moving) } }
+        if let credit {
+            let small = font(9, .medium), size = measure(credit, small)
+            halo(credit, small, in: CGRect(x: bounds.width - covered.right - size.width - 8, y: bounds.height - covered.bottom - size.height - 4, width: size.width, height: size.height), .right)
+        }
     }
 
     private func color(_ c: Color) -> UIColor { UIColor(c).resolvedColor(with: traitCollection) }
@@ -48,6 +93,100 @@ final class MapMarksView: UIView {
         disk(context, p, 4.7, color(MB.Colors.selected))
     }
 
+    private func drawPin(_ context: CGContext, _ p: CGPoint) {
+        // The tip is on the spot.
+        func drop(_ r: CGFloat, _ tip: CGFloat) -> UIBezierPath {
+            let middle = CGPoint(x: p.x, y: p.y - 21), path = UIBezierPath()
+            path.addArc(withCenter: middle, radius: r, startAngle: .pi * 0.82, endAngle: .pi * 0.18, clockwise: true)
+            path.addQuadCurve(to: CGPoint(x: p.x, y: p.y + tip), controlPoint: CGPoint(x: p.x + r * 0.62, y: p.y - 21 + r * 0.98))
+            path.addQuadCurve(to: CGPoint(x: middle.x + r * cos(.pi * 0.82), y: middle.y + r * sin(.pi * 0.82)), controlPoint: CGPoint(x: p.x - r * 0.62, y: p.y - 21 + r * 0.98))
+            path.close()
+            return path
+        }
+        color(MB.Colors.stopFill).setFill()
+        drop(15.5, 3).fill()
+        color(MB.Colors.selected).setFill()
+        drop(13.4, 0).fill()
+        disk(context, CGPoint(x: p.x, y: p.y - 21), 4.8, color(MB.Colors.stopFill))
+    }
+
+    private func flight(_ context: CGContext, _ p: CGPoint, _ angle: CGFloat) {
+        disk(context, p, 15, color(MB.Colors.mapLabelHalo).withAlphaComponent(0.92))
+        guard let symbol = UIImage(systemName: "airplane", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .bold))?
+            .withTintColor(color(MB.Colors.mapLabel), renderingMode: .alwaysOriginal) else { return }
+        context.saveGState()
+        context.translateBy(x: p.x, y: p.y)
+        context.rotate(by: angle) // the symbol points to the right
+        symbol.draw(at: CGPoint(x: -symbol.size.width / 2, y: -symbol.size.height / 2))
+        context.restoreGState()
+    }
+
+    /// Shields in the shape of the real signs, with nothing on them but the number.
+    private func shield(_ sign: RoadSign, _ p: CGPoint) {
+        let isLong = sign.number.count > 2, w: CGFloat = isLong ? 27 : 22, h: CGFloat = 22
+        let r = CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h)
+        let path = UIBezierPath()
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * w, y: r.minY + y * h) }
+        if sign.kind == .interstate {
+            path.move(to: at(0.13, 0.02))
+            path.addQuadCurve(to: at(0.5, 0.06), controlPoint: at(0.32, 0.12))
+            path.addQuadCurve(to: at(0.87, 0.02), controlPoint: at(0.68, 0.12))
+            path.addCurve(to: at(0.5, 1), controlPoint1: at(1.12, 0.42), controlPoint2: at(0.94, 0.82))
+            path.addCurve(to: at(0.13, 0.02), controlPoint1: at(0.06, 0.82), controlPoint2: at(-0.12, 0.42))
+        } else {
+            path.move(to: at(0.16, 0))
+            path.addQuadCurve(to: at(0.5, 0.05), controlPoint: at(0.34, 0.1))
+            path.addQuadCurve(to: at(0.84, 0), controlPoint: at(0.66, 0.1))
+            path.addLine(to: at(1, 0.16))
+            path.addCurve(to: at(0.94, 0.72), controlPoint1: at(0.86, 0.38), controlPoint2: at(1.08, 0.5))
+            path.addQuadCurve(to: at(0.5, 1), controlPoint: at(0.82, 0.9))
+            path.addQuadCurve(to: at(0.06, 0.72), controlPoint: at(0.18, 0.9))
+            path.addCurve(to: at(0, 0.16), controlPoint1: at(-0.08, 0.5), controlPoint2: at(0.14, 0.38))
+        }
+        path.close()
+        let blue = UIColor(red: 0.10, green: 0.25, blue: 0.70, alpha: 1)
+        (sign.kind == .interstate ? blue : UIColor.white).setFill()
+        path.fill()
+        path.lineWidth = 1.6
+        (sign.kind == .interstate ? UIColor.white : UIColor(white: 0.05, alpha: 1)).setStroke()
+        path.stroke()
+        let text = sign.number as NSString
+        let style: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10.5, weight: .bold), .foregroundColor: sign.kind == .interstate ? UIColor.white : UIColor(white: 0.05, alpha: 1)]
+        let size = text.size(withAttributes: style)
+        text.draw(at: CGPoint(x: p.x - size.width / 2, y: p.y - size.height / 2 + (sign.kind == .interstate ? 0.5 : -0.5)), withAttributes: style)
+    }
+
+    private func mountain(_ peak: Stop, avoiding taken: [CGRect]) -> CGRect? {
+        let label = font(11.5, .semibold), text = peak.name.count > 14 ? broken(peak.name) + "\n" + (peak.detail ?? "") : peak.name + "\n" + (peak.detail ?? "")
+        let box = measure(text, label), p = peak.point
+        let free = bounds.inset(by: covered).insetBy(dx: 8, dy: 8)
+        for (rect, align) in [(CGRect(x: p.x - box.width / 2, y: p.y + 6, width: box.width, height: box.height), NSTextAlignment.center),
+                              (CGRect(x: p.x - box.width / 2, y: p.y - 9 - box.height, width: box.width, height: box.height), .center),
+                              (CGRect(x: p.x - 9 - box.width, y: p.y - box.height / 2, width: box.width, height: box.height), .right),
+                              (CGRect(x: p.x + 9, y: p.y - box.height / 2, width: box.width, height: box.height), .left)] {
+            let around = rect.insetBy(dx: -4, dy: -3)
+            guard free.contains(rect), !taken.contains(where: { $0.intersects(around) }), !linePoints.contains(where: { around.contains($0) }) else { continue }
+            let sign = UIBezierPath()
+            sign.move(to: CGPoint(x: p.x, y: p.y - 5.5))
+            sign.addLine(to: CGPoint(x: p.x + 5.2, y: p.y + 4))
+            sign.addLine(to: CGPoint(x: p.x - 5.2, y: p.y + 4))
+            sign.close()
+            sign.lineWidth = 2.4
+            color(MB.Colors.mapLabelHalo).setStroke()
+            sign.stroke()
+            color(MB.Colors.mapLabel).setFill()
+            sign.fill()
+            halo(text, label, in: rect, align)
+            return rect.union(CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12))
+        }
+        return nil
+    }
+
+    private func broken(_ name: String) -> String {
+        let words = name.split(separator: " "), half = (words.count + 1) / 2
+        return words.count < 2 ? name : words.prefix(half).joined(separator: " ") + "\n" + words.dropFirst(half).joined(separator: " ")
+    }
+
     // MARK: Names
 
     private func font(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
@@ -57,11 +196,9 @@ final class MapMarksView: UIView {
     }
 
     private func name(_ stop: Stop, avoiding taken: [CGRect]) -> CGRect? {
-        let words = stop.name.split(separator: " ")
-        let isLong = stop.name.count > 12 && words.count > 1
-        let half = (words.count + 1) / 2
-        let twoLines = words.prefix(half).joined(separator: " ") + "\n" + words.dropFirst(half).joined(separator: " ")
-        let text = isLong ? twoLines : stop.name
+        guard !stop.name.isEmpty else { return nil }
+        let isLong = stop.name.count > 12 && stop.detail == nil
+        let text = (isLong ? broken(stop.name) : stop.name) + (stop.detail.map { "\n" + $0 } ?? "")
         let size = stop.isCurrent ? font(15, .bold) : font(13, .bold)
         let gap: CGFloat = stop.isCurrent ? 11 : 9.5
 
@@ -124,9 +261,9 @@ final class MapMarksView: UIView {
 
     private func scaleBar(_ context: CGContext, avoiding taken: [CGRect]) {
         guard metersPerPoint > 0 else { return }
-        let unit = Locale.current.measurementSystem == .metric ? (1_000.0, "km") : (1_609.344, "mi")
+        let unit = (Units.text.unit.meters, Units.text.unit.symbol)
         let longest = bounds.width * 0.29 * metersPerPoint / unit.0
-        guard let whole = [2000, 1000, 500, 200, 100, 50, 20, 10, 4, 2].first(where: { Double($0) <= longest }) else { return }
+        guard let whole = [2000, 1000, 500, 200, 100, 50, 20, 10, 4, 2, 1].first(where: { Double($0) <= longest }) else { return }
         let width = Double(whole) * unit.0 / metersPerPoint
         let label = font(10.5, .semibold)
         let height = label.lineHeight + 9
@@ -134,7 +271,7 @@ final class MapMarksView: UIView {
         // The last number and its unit stick out past the end of the bar.
         let sticksOut = measure("\(whole)", label).width / 2 + measure(" " + unit.1, label).width
         let spots = [CGRect(x: bounds.width - 6 - sticksOut - width, y: y - height, width: width, height: height),
-                     CGRect(x: 24, y: y - height, width: width, height: height)]
+                     CGRect(x: 24 + covered.left, y: y - height, width: width, height: height)]
         // Whichever corner the route leaves free.
         let spot = spots.min { a, b in busy(a, taken) < busy(b, taken) }!
         guard busy(spot, taken) < 6 else { return }
@@ -144,15 +281,17 @@ final class MapMarksView: UIView {
         line.addLine(to: CGPoint(x: spot.minX, y: y))
         line.addLine(to: CGPoint(x: spot.maxX, y: y))
         line.addLine(to: CGPoint(x: spot.maxX, y: y - 4))
-        line.move(to: CGPoint(x: spot.midX, y: y - 4))
-        line.addLine(to: CGPoint(x: spot.midX, y: y))
+        if whole > 1 {
+            line.move(to: CGPoint(x: spot.midX, y: y - 4))
+            line.addLine(to: CGPoint(x: spot.midX, y: y))
+        }
         line.lineWidth = 3.5
         color(MB.Colors.mapLabelHalo).withAlphaComponent(0.8).setStroke()
         line.stroke()
         line.lineWidth = 1.4
         color(MB.Colors.mapLabel).setStroke()
         line.stroke()
-        for (text, x) in [("0", spot.minX), ("\(whole / 2)", spot.midX), ("\(whole)", spot.maxX)] {
+        for (text, x) in [("0", spot.minX), (whole > 1 ? "\(whole / 2)" : "", spot.midX), ("\(whole)", spot.maxX)] where !text.isEmpty {
             let size = measure(text, label)
             halo(text, label, in: CGRect(x: x - size.width / 2, y: y - 6 - size.height, width: size.width, height: size.height), .center)
             if x == spot.maxX {

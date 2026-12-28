@@ -218,12 +218,14 @@ public struct Journey: Hashable, Codable, Identifiable, Sendable {
     public var regions: [String]
     public var flightNumber: String?
     public var name: String?
+    /// False when only the day is known, as with most old flights.
+    public var isTimeKnown: Bool
 
     public init(id: UUID = UUID(), tripID: UUID? = nil, sourceID: UUID, fromPlaceID: UUID? = nil, toPlaceID: UUID? = nil,
                 mode: TravelMode, startedAt: Date, endedAt: Date, timeZone: String, endTimeZone: String? = nil, distance: DistanceSum,
                 movingTime: Double? = nil, needsCheck: Bool = false, leftOut: Bool = false,
                 checkReason: CheckReason? = nil, checkDetail: String? = nil, originalMeters: Double? = nil, duplicateOf: UUID? = nil,
-                isModeSure: Bool = true, stops: [JourneyStop] = [], regions: [String] = [], flightNumber: String? = nil, name: String? = nil) {
+                isModeSure: Bool = true, stops: [JourneyStop] = [], regions: [String] = [], flightNumber: String? = nil, name: String? = nil, isTimeKnown: Bool = true) {
         self.id = id
         self.tripID = tripID
         self.sourceID = sourceID
@@ -247,6 +249,7 @@ public struct Journey: Hashable, Codable, Identifiable, Sendable {
         self.regions = regions
         self.flightNumber = flightNumber
         self.name = name
+        self.isTimeKnown = isTimeKnown
     }
 
     public var kind: DistanceKind {

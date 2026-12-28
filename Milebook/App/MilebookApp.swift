@@ -1,12 +1,17 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 
-/// The app starts through UIKit for one reason: the clock and battery have to turn white over a trip's photo,
-/// and SwiftUI has no way to ask for that on a screen without a system bar.
+/// The app starts through UIKit for two reasons: the clock and battery have to turn white over a trip's photo,
+/// and tracking has to work when the system starts the app without showing it.
 @main
-final class AppDelegate: UIResponder, UIApplicationDelegate {
+final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    private(set) static var model: AppModel!
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         ReliefTileProtocol.connectToMaps()
+        UNUserNotificationCenter.current().delegate = self
+        Self.model = AppModel()
         return true
     }
 
@@ -15,6 +20,20 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
         configuration.delegateClass = SceneDelegate.self
         return configuration
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner] }
+
+    /// A tap on a notification opens what it is about.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let about = response.notification.request.content.userInfo
+        let journey = (about["journey"] as? String).flatMap(UUID.init), recap = (about["recap"] as? String).flatMap(Int.init), page = about["page"] as? String
+        await MainActor.run {
+            guard let model = Self.model, model.hasStarted else { return }
+            if let journey { model.go(.journey(journey)) }
+            if let recap { model.recapYear = recap }
+            if page == "memories" { model.go(.memories) }
+        }
     }
 }
 
@@ -25,9 +44,35 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         window.tintColor = UIColor(MB.Colors.accentText)
-        window.rootViewController = RootController(model: AppModel())
+        window.rootViewController = RootController(model: AppDelegate.model)
         window.makeKeyAndVisible()
         self.window = window
+        open(options.urlContexts)
+    }
+
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { open(contexts) }
+
+    /// A file that was sent to Milebook from Files, Mail or Google Maps.
+    private func open(_ contexts: Set<UIOpenURLContext>) {
+        let files = contexts.map(\.url).filter(\.isFileURL)
+        if !files.isEmpty { AppDelegate.model.importer.open(files) }
+    }
+
+    // The system takes a picture of the screen for the app switcher. With the lock on, there is nothing on it to see.
+    private var cover: UIView?
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        guard AppSettings.shared.isLocked, cover == nil, let window else { return }
+        let view = UIView(frame: window.bounds)
+        view.backgroundColor = UIColor(MB.Colors.background)
+        window.addSubview(view)
+        cover = view
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        cover?.removeFromSuperview()
+        cover = nil
+        Task { await Reminders.plan(AppDelegate.model) }
     }
 }
 

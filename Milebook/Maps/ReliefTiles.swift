@@ -125,7 +125,7 @@ actor ElevationTiles {
     private var recent: [(Tile, [Float])] = []
 
     init() {
-        var folder = URL.applicationSupportDirectory.appending(path: "Elevation", directoryHint: .isDirectory)
+        var folder = Folder.elevation
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // It can always be downloaded again, so it stays out of the phone's backup.
         var values = URLResourceValues()
@@ -146,12 +146,14 @@ actor ElevationTiles {
         let file = folder.appending(path: "\(tile.z)-\(tile.x)-\(tile.y).png")
         let task = Task.detached { [session] in
             if let saved = try? Data(contentsOf: file), let meters = Self.decode(saved) { return meters }
+            guard AppSettings.shared.loadsMaps else { throw URLError(.dataNotAllowed) }
             // Terrain Tiles on AWS: open data, no account and no key.
             let url = URL(string: "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/\(tile.z)/\(tile.x)/\(tile.y).png")!
             let (data, response) = try await session.data(from: url)
             guard (response as? HTTPURLResponse)?.statusCode == 200, let meters = Self.decode(data) else {
                 throw URLError(.badServerResponse)
             }
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)
             return meters
         }

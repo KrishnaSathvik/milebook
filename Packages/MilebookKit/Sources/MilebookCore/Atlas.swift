@@ -1,5 +1,12 @@
 import Foundation
 
+/// A flight on the world map.
+public struct WorldFlight: Hashable, Sendable {
+    public var from: Coordinate
+    public var to: Coordinate
+    public var isEstimated: Bool
+}
+
 /// A whole travel history, ready to be asked about. Built once after each change, away from the screen,
 /// and never changed afterwards.
 public final class Atlas: Sendable {
@@ -22,6 +29,10 @@ public final class Atlas: Sendable {
     private let visitsOnDay: [Int: [Int]]
     /// Days with a journey or a visit, in order.
     public let days: [Day]
+    /// Each pair of airports once.
+    public let flights: [WorldFlight]
+    /// Where the latest trip ended, or the last place you were at.
+    public let latestPlace: Place?
 
     public static let empty = Atlas(journeys: [], visits: [], places: [], trips: [], entries: [], sources: [])
 
@@ -60,6 +71,18 @@ public final class Atlas: Sendable {
             journeys[inTrip[a.id]![0]].startedAt > journeys[inTrip[b.id]![0]].startedAt
         }
         counts = PlaceCounts(visits: visits, places: byID, journeys: journeys)
+
+        var flights: [WorldFlight] = [], seen = Set<WorldFlight>()
+        for j in journeys where j.mode == .plane && !j.needsCheck && !j.leftOut {
+            guard let a = j.fromPlaceID.flatMap({ byID[$0] })?.coordinate, let b = j.toPlaceID.flatMap({ byID[$0] })?.coordinate else { continue }
+            // There and back is one line on the map.
+            let ordered = (a.longitude, a.latitude) < (b.longitude, b.latitude) ? (a, b) : (b, a)
+            let flight = WorldFlight(from: ordered.0, to: ordered.1, isEstimated: j.kind == .estimated)
+            if seen.insert(flight).inserted { flights.append(flight) }
+        }
+        self.flights = flights
+        latestPlace = (self.trips.first.flatMap { inTrip[$0.id]?.last }.flatMap { journeys[$0].toPlaceID } ?? journeys.last { !$0.needsCheck && !$0.leftOut && $0.toPlaceID != nil }?.toPlaceID
+            ?? visits.last?.placeID).flatMap { byID[$0] }
     }
 
     public var isEmpty: Bool { journeys.isEmpty && visits.isEmpty }

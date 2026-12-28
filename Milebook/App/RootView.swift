@@ -1,37 +1,62 @@
+import MilebookCore
 import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var phase
+    @State private var lock = Lock()
 
     var body: some View {
         @Bindable var model = model
         Group {
-            if model.hasStarted {
-                VStack(spacing: 0) {
-                    ZStack {
-                        // Every tab keeps its place while you look at another one.
-                        ForEach(Tab.allCases, id: \.self) { tab in
-                            if tab == model.tab {
-                                TabContent(tab: tab)
-                            }
-                        }
-                    }
-                    if model.home.isExample && model.showsExampleNote {
-                        ExampleNote()
-                    }
-                    TabBar(selected: model.tab) { model.select($0) }
-                }
+            if !model.isReady {
+                MB.Colors.background.ignoresSafeArea()
+            } else if model.hasStarted {
+                TabsView()
             } else {
-                WelcomeScreen { withAnimation(.easeOut(duration: 0.25)) { model.start() } }
-                    .transition(.opacity)
+                NavigationStack(path: $model.startPath) {
+                    WelcomeScreen { model.go(.bringHistory) }
+                        .milebookPage()
+                        .navigationDestination(for: Page.self) { PageView(page: $0) }
+                }
+                .transition(.opacity)
             }
         }
+        .animation(.easeOut(duration: 0.25), value: model.hasStarted)
         .background(MB.Colors.background)
+        .fullScreenCover(isPresented: .init(get: { model.recapYear != nil }, set: { if !$0 { model.recapYear = nil } })) {
+            RecapScreen(year: model.recapYear ?? 0)
+        }
+        .overlay { if lock.isClosed { LockScreen(lock: lock) } }
         .alert("Something went wrong", isPresented: .init(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.problem ?? "")
         }
+        .onChange(of: phase, initial: true) { _, new in
+            switch new {
+            case .background: lock.close(); model.tracker.save()
+            case .active: Task { await lock.open() }; model.tracker.comeBack()
+            default: break
+            }
+        }
+    }
+}
+
+private struct TabsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Every tab keeps its place while you look at another one.
+            TabContent(tab: model.tab).id(model.tab)
+            if model.path.last?.hidesTabs != true {
+                if model.atlas.isExample && model.showsExampleNote { ExampleNote() }
+                if model.tracker.isRecording && model.path.last != .recording { RecordingBar() }
+                TabBar(selected: model.tab) { model.select($0) }
+            }
+        }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 }
 
@@ -45,23 +70,12 @@ private struct TabContent: View {
                 switch tab {
                 case .home: HomeScreen()
                 case .map: MapScreen()
-                case .timeline: TimelineScreen()
+                case .timeline: TimelineScreen(start: nil, isRoot: true)
                 case .insights: InsightsScreen()
                 }
             }
             .milebookPage()
-            .navigationDestination(for: Page.self) { page in
-                Group {
-                    switch page {
-                    case .trip(let id, let playing): TripScreen(tripID: id, startsPlaying: playing)
-                    case .journey(let trip, let journey): JourneyScreen(tripID: trip, journeyID: journey)
-                    case .places(let list): PlacesScreen(list: list)
-                    case .notifications: NotificationsScreen()
-                    case .credits: CreditsScreen()
-                    }
-                }
-                .milebookPage()
-            }
+            .navigationDestination(for: Page.self) { PageView(page: $0) }
         }
     }
 }

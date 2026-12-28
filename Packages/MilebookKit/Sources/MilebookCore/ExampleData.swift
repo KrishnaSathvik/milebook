@@ -13,6 +13,8 @@ public struct ExampleData: Sendable {
     public var notices: [Notice] = []
 
     public static let coloradoTripID = id(1, 1)
+    /// A drive across town, for pictures of the recording screen.
+    public private(set) var demoDrive: [Coordinate] = []
 
     private struct File: Decodable {
         struct City: Decodable {
@@ -63,6 +65,7 @@ public struct ExampleData: Sendable {
         addEverydayMiles(flown: flown)
         addMilesOf2026(file.days2026)
         addReview(file.review)
+        demoDrive = file.review["demo"].map(Polyline.decode) ?? []
         addMemories()
     }
 

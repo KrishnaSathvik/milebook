@@ -107,7 +107,8 @@ public struct HistoryBuilder {
         }
         if !raw.isRouteFile {
             journeys = joinStops(journeys, &result.routes)
-            journeys += missing(between: saved.map(\.visit), and: journeys, &result.routes)
+            // Photos show where someone was, and between two of them anything can have happened.
+            if source.kind != .photos { journeys += missing(between: saved.map(\.visit), and: journeys, &result.routes) }
             journeys.sort { $0.startedAt < $1.startedAt }
         }
         progress(0.92)

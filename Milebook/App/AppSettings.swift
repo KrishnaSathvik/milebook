@@ -1,0 +1,80 @@
+import Foundation
+import MilebookCore
+import Observation
+
+/// What the person has chosen. Kept in the phone's own settings, nowhere else.
+@Observable final class AppSettings: @unchecked Sendable {
+    static let shared = AppSettings()
+
+    enum UnitChoice: String, CaseIterable { case automatic, miles, kilometers }
+
+    @ObservationIgnored private let saved: UserDefaults
+    /// True only while pictures and tests are made.
+    let isTesting: Bool
+
+    var units: UnitChoice { didSet { saved.set(units.rawValue, forKey: "units") } }
+    /// Relief and streets come from the internet. Off means that no map ever asks for anything.
+    var loadsMaps: Bool { didSet { saved.set(loadsMaps, forKey: "loadsMaps") } }
+    /// Asks Apple for the name of a place when it is opened.
+    var looksUpNames: Bool { didSet { saved.set(looksUpNames, forKey: "looksUpNames") } }
+    var isLocked: Bool { didSet { saved.set(isLocked, forKey: "isLocked") } }
+    var tellsMemories: Bool { didSet { saved.set(tellsMemories, forKey: "tellsMemories") } }
+    var tellsRecap: Bool { didSet { saved.set(tellsRecap, forKey: "tellsRecap") } }
+    var tellsJourneys: Bool { didSet { saved.set(tellsJourneys, forKey: "tellsJourneys") } }
+    /// The person turned automatic tracking on. The phone may still say no.
+    var tracks: Bool { didSet { saved.set(tracks, forKey: "tracks") } }
+    var hasStarted: Bool { didSet { saved.set(hasStarted, forKey: "hasStarted") } }
+    /// They have seen the tracking screen, so it is not offered again and again.
+    var wasOfferedTracking: Bool { didSet { saved.set(wasOfferedTracking, forKey: "wasOfferedTracking") } }
+
+    private init() {
+        #if DEBUG
+        isTesting = UserDefaults.standard.bool(forKey: "mbReset")
+        #else
+        isTesting = false
+        #endif
+        if isTesting {
+            saved = UserDefaults(suiteName: "testing")!
+            saved.removePersistentDomain(forName: "testing")
+        } else {
+            saved = .standard
+        }
+        saved.register(defaults: ["loadsMaps": true, "looksUpNames": true, "tellsRecap": true])
+        units = UnitChoice(rawValue: saved.string(forKey: "units") ?? "") ?? .automatic
+        loadsMaps = saved.bool(forKey: "loadsMaps")
+        looksUpNames = saved.bool(forKey: "looksUpNames")
+        isLocked = saved.bool(forKey: "isLocked")
+        tellsMemories = saved.bool(forKey: "tellsMemories")
+        tellsRecap = saved.bool(forKey: "tellsRecap")
+        tellsJourneys = saved.bool(forKey: "tellsJourneys")
+        tracks = saved.bool(forKey: "tracks")
+        hasStarted = saved.bool(forKey: "hasStarted")
+        wasOfferedTracking = saved.bool(forKey: "wasOfferedTracking")
+    }
+
+    func forgetEverything() {
+        (units, loadsMaps, looksUpNames, isLocked) = (.automatic, true, true, false)
+        (tellsMemories, tellsRecap, tellsJourneys, tracks) = (false, true, false, false)
+        (hasStarted, wasOfferedTracking) = (false, false)
+    }
+}
+
+/// Distances and heights in the unit the person uses.
+enum Units {
+    static var text: DistanceText {
+        switch AppSettings.shared.units {
+        case .automatic: DistanceText()
+        case .miles: DistanceText(unit: .miles)
+        case .kilometers: DistanceText(unit: .kilometers)
+        }
+    }
+}
+
+/// Where the app keeps its files.
+enum Folder {
+    static let base = URL.applicationSupportDirectory
+    static let travels = base.appending(path: "Travels", directoryHint: .isDirectory)
+    static let originals = base.appending(path: "Originals", directoryHint: .isDirectory)
+    static let photos = base.appending(path: "Photos", directoryHint: .isDirectory)
+    static let elevation = base.appending(path: "Elevation", directoryHint: .isDirectory)
+}

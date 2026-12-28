@@ -2,79 +2,13 @@ import Foundation
 import GRDB
 import MilebookCore
 
-extension Source: FetchableRecord, PersistableRecord { public static let databaseTableName = "source" }
-extension Trip: FetchableRecord, PersistableRecord { public static let databaseTableName = "trip" }
-extension Visit: FetchableRecord, PersistableRecord { public static let databaseTableName = "visit" }
-
-private struct PlaceRow: Codable, FetchableRecord, PersistableRecord {
-    static let databaseTableName = "place"
-    var id: UUID, name: String, kind: String, latitude: Double, longitude: Double
-    var city: String?, region: String?, country: String?
-
-    init(_ p: Place) {
-        (id, name, kind) = (p.id, p.name, p.kind.rawValue)
-        (latitude, longitude) = (p.coordinate.latitude, p.coordinate.longitude)
-        (city, region, country) = (p.city, p.region, p.country)
-    }
-
-    var place: Place {
-        Place(id: id, name: name, kind: .init(rawValue: kind) ?? .other, coordinate: Coordinate(latitude, longitude),
-              city: city, region: region, country: country)
-    }
-}
-
-private struct JourneyRow: Codable, FetchableRecord, PersistableRecord {
-    static let databaseTableName = "journey"
-    var id: UUID, tripID: UUID?, sourceID: UUID, fromPlaceID: UUID?, toPlaceID: UUID?
-    var mode: String, startedAt: Date, endedAt: Date, timeZone: String
-    var recordedMeters: Double, estimatedMeters: Double, movingTime: Double?, needsCheck: Bool, leftOut: Bool
-
-    init(_ j: Journey) {
-        (id, tripID, sourceID, fromPlaceID, toPlaceID) = (j.id, j.tripID, j.sourceID, j.fromPlaceID, j.toPlaceID)
-        (mode, startedAt, endedAt, timeZone) = (j.mode.rawValue, j.startedAt, j.endedAt, j.timeZone)
-        (recordedMeters, estimatedMeters) = (j.distance.recorded, j.distance.estimated)
-        (movingTime, needsCheck, leftOut) = (j.movingTime, j.needsCheck, j.leftOut)
-    }
-
-    var journey: Journey {
-        Journey(id: id, tripID: tripID, sourceID: sourceID, fromPlaceID: fromPlaceID, toPlaceID: toPlaceID,
-                mode: TravelMode(rawValue: mode) ?? .unknown, startedAt: startedAt, endedAt: endedAt, timeZone: timeZone,
-                distance: DistanceSum(recorded: recordedMeters, estimated: estimatedMeters),
-                movingTime: movingTime, needsCheck: needsCheck, leftOut: leftOut)
-    }
-}
-
-private struct RouteRow: Codable, FetchableRecord, PersistableRecord {
-    static let databaseTableName = "routePiece"
-    var journeyID: UUID, position: Int, isEstimated: Bool, line: String
-}
-
-/// A flight on the world map.
-public struct WorldFlight: Hashable, Sendable {
-    public var from: Coordinate
-    public var to: Coordinate
-    public var isEstimated: Bool
-}
-
-/// Everything Home shows, read in one go.
-public struct HomeSummary: Hashable, Sendable {
-    public var totals = Totals()
-    public var places = PlaceCounts()
-    public var flights: [WorldFlight] = []
-    public var recentTrip: TripDetail?
-    public var isExample = false
-
-    public init() {}
-    public var isEmpty: Bool { totals.lifetime.total == 0 && places.countries.isEmpty && recentTrip == nil }
-}
-
 /// The travel history on this phone. One SQLite file, and nothing leaves the phone.
 public final class TravelStore: Sendable {
-    private let database: any DatabaseWriter
+    let database: any DatabaseWriter
 
     public init(_ database: any DatabaseWriter) throws {
         self.database = database
-        try Self.migrator.migrate(database)
+        try Schema.migrator.migrate(database)
     }
 
     public static func inMemory() throws -> TravelStore { try TravelStore(DatabaseQueue()) }
@@ -88,163 +22,130 @@ public final class TravelStore: Sendable {
         return try TravelStore(DatabasePool(path: folder.appendingPathComponent("milebook.sqlite").path))
     }
 
-    private static var migrator: DatabaseMigrator {
-        var m = DatabaseMigrator()
-        m.registerMigration("1") { db in
-            try db.create(table: "source") { t in
-                t.primaryKey("id", .blob)
-                t.column("kind", .text).notNull()
-                t.column("name", .text).notNull()
-                t.column("importedAt", .datetime).notNull()
-            }
-            // The record exactly as it arrived. Never changed, so better code can read it again.
-            try db.create(table: "original") { t in
-                t.autoIncrementedPrimaryKey("id")
-                t.belongsTo("source", onDelete: .cascade).notNull()
-                t.column("body", .blob).notNull()
-            }
-            try db.create(table: "place") { t in
-                t.primaryKey("id", .blob)
-                t.column("name", .text).notNull()
-                t.column("kind", .text).notNull()
-                t.column("latitude", .double).notNull()
-                t.column("longitude", .double).notNull()
-                t.column("city", .text)
-                t.column("region", .text)
-                t.column("country", .text)
-            }
-            try db.create(table: "visit") { t in
-                t.primaryKey("id", .blob)
-                t.column("placeID", .blob).notNull().indexed().references("place", onDelete: .cascade)
-                t.column("arrivedAt", .datetime).notNull().indexed()
-                t.column("timeZone", .text).notNull()
-                t.column("onlyPassedThrough", .boolean).notNull()
-            }
-            try db.create(table: "trip") { t in
-                t.primaryKey("id", .blob)
-                t.column("name", .text).notNull()
-                t.column("coverPhoto", .text)
-            }
-            try db.create(table: "journey") { t in
-                t.primaryKey("id", .blob)
-                t.column("tripID", .blob).indexed().references("trip", onDelete: .setNull)
-                t.column("sourceID", .blob).notNull().indexed().references("source", onDelete: .cascade)
-                t.column("fromPlaceID", .blob).references("place", onDelete: .setNull)
-                t.column("toPlaceID", .blob).references("place", onDelete: .setNull)
-                t.column("mode", .text).notNull()
-                t.column("startedAt", .datetime).notNull().indexed()
-                t.column("endedAt", .datetime).notNull()
-                t.column("timeZone", .text).notNull()
-                t.column("recordedMeters", .double).notNull().check { $0 >= 0 }
-                t.column("estimatedMeters", .double).notNull().check { $0 >= 0 }
-                t.column("movingTime", .double)
-                t.column("needsCheck", .boolean).notNull()
-                t.column("leftOut", .boolean).notNull()
-            }
-            try db.create(table: "routePiece") { t in
-                t.column("journeyID", .blob).notNull().references("journey", onDelete: .cascade)
-                t.column("position", .integer).notNull()
-                t.column("isEstimated", .boolean).notNull()
-                t.column("line", .text).notNull()
-                t.primaryKey(["journeyID", "position"])
-            }
+    // MARK: Reading
+
+    /// Everything except the lines on the map, which are read when a map needs them.
+    public func atlas() throws -> Atlas {
+        try database.read { db in
+            Atlas(journeys: try JourneyRow.fetchAll(db).map(\.journey), visits: try Visit.fetchAll(db),
+                  places: try PlaceRow.fetchAll(db).map(\.place), trips: try Trip.fetchAll(db),
+                  entries: try EntryRow.fetchAll(db).map(\.entry), sources: try Source.fetchAll(db))
         }
-        return m
     }
+
+    public func routes(of journeys: [UUID]) throws -> [UUID: [RoutePiece]] {
+        try database.read { db in
+            var result: [UUID: [RoutePiece]] = [:]
+            for part in stride(from: 0, to: journeys.count, by: 500) {
+                let ids = Array(journeys[part..<min(part + 500, journeys.count)])
+                for row in try RouteRow.filter(ids.contains(Column("journeyID"))).order(Column("journeyID"), Column("position")).fetchAll(db) {
+                    result[row.journeyID, default: []].append(row.piece)
+                }
+            }
+            return result
+        }
+    }
+
+    public func allRoutes() throws -> [UUID: [RoutePiece]] {
+        try database.read { db in
+            var result: [UUID: [RoutePiece]] = [:]
+            let rows = try RouteRow.order(Column("journeyID"), Column("position")).fetchCursor(db)
+            while let row = try rows.next() { result[row.journeyID, default: []].append(row.piece) }
+            return result
+        }
+    }
+
+    public func notices() throws -> [Notice] { try database.read { try Notice.order(Column("date").desc).limit(200).fetchAll($0) } }
+
+    public func profile(of journey: UUID) throws -> ElevationProfile? {
+        try database.read { try ProfileRow.fetchOne($0, key: journey) }.flatMap { try? JSONDecoder().decode(ElevationProfile.self, from: $0.body) }
+    }
+
+    public func note(_ name: String) throws -> Data? { try database.read { try NoteRow.fetchOne($0, key: name)?.body } }
 
     // MARK: Writing
 
-    public func save(source: Source, places: [Place], visits: [Visit], trips: [Trip], journeys: [Journey],
-                     routes: [UUID: [RoutePiece]]) throws {
+    public func save(source: Source? = nil, places: [Place] = [], visits: [Visit] = [], trips: [Trip] = [], journeys: [Journey] = [],
+                     routes: [UUID: [RoutePiece]] = [:], entries: [JournalEntry] = [], notices: [Notice] = []) throws {
         try database.write { db in
-            try source.save(db)
+            try source?.save(db)
             for p in places { try PlaceRow(p).save(db) }
             for v in visits { try v.save(db) }
             for t in trips { try t.save(db) }
             for j in journeys {
                 try JourneyRow(j).save(db)
-                for (position, piece) in (routes[j.id] ?? []).enumerated() {
-                    try RouteRow(journeyID: j.id, position: position, isEstimated: piece.isEstimated,
-                                 line: Polyline.encode(piece.points)).save(db)
-                }
+                if let route = routes[j.id] { try Self.replace(route, of: j.id, db) }
             }
+            for e in entries { try EntryRow(e).save(db) }
+            for n in notices { try n.save(db) }
         }
     }
+
+    private static func replace(_ route: [RoutePiece], of journey: UUID, _ db: Database) throws {
+        _ = try RouteRow.filter(Column("journeyID") == journey).deleteAll(db)
+        _ = try ProfileRow.deleteOne(db, key: journey)
+        for (position, piece) in route.enumerated() {
+            try RouteRow(journeyID: journey, position: position, isEstimated: piece.isEstimated, line: Polyline.encode(piece.points)).insert(db)
+        }
+    }
+
+    public func save(_ profile: ElevationProfile, of journey: UUID) throws {
+        let body = try JSONEncoder().encode(profile)
+        try database.write { db in
+            // The journey may have been deleted while the heights were on their way.
+            guard try JourneyRow.exists(db, key: journey) else { return }
+            try ProfileRow(journeyID: journey, body: body).save(db)
+        }
+    }
+
+    public func save(note name: String, _ body: Data?) throws {
+        try database.write { db in
+            if let body { try NoteRow(name: name, body: body).save(db) } else { _ = try NoteRow.deleteOne(db, key: name) }
+        }
+    }
+
+    public func delete(journeys: [UUID] = [], visits: [UUID] = [], trips: [UUID] = [], entries: [UUID] = [], notices: [UUID] = [], sources: [UUID] = []) throws {
+        try database.write { db in
+            _ = try JourneyRow.deleteAll(db, keys: journeys)
+            _ = try Visit.deleteAll(db, keys: visits)
+            _ = try Trip.deleteAll(db, keys: trips)
+            _ = try EntryRow.deleteAll(db, keys: entries)
+            _ = try Notice.deleteAll(db, keys: notices)
+            _ = try Source.deleteAll(db, keys: sources)
+            // Trips and places that nothing points to any more.
+            try db.execute(sql: "DELETE FROM trip WHERE id NOT IN (SELECT tripID FROM journey WHERE tripID IS NOT NULL)")
+            try db.execute(sql: """
+                DELETE FROM place WHERE isPrivate = 0 AND id NOT IN (SELECT placeID FROM visit)
+                AND id NOT IN (SELECT fromPlaceID FROM journey WHERE fromPlaceID IS NOT NULL) AND id NOT IN (SELECT toPlaceID FROM journey WHERE toPlaceID IS NOT NULL)
+                """)
+        }
+    }
+
+    public func markNoticesRead() throws { try database.write { try $0.execute(sql: "UPDATE notice SET isRead = 1") } }
+
+    /// Leaves nothing behind, also not in the free pages of the file.
+    public func deleteEverything() throws {
+        try database.write { db in
+            for table in ["notice", "note", "journalEntry", "visit", "journey", "trip", "place", "source"] { try db.execute(sql: "DELETE FROM \(table)") }
+        }
+        try database.vacuum()
+    }
+
+    // MARK: The example
 
     public func loadExample() throws {
         let e = try ExampleData()
-        try save(source: e.source, places: e.places, visits: e.visits, trips: e.trips, journeys: e.journeys, routes: e.routes)
+        try save(source: e.source, places: e.places, visits: e.visits, trips: e.trips, journeys: e.journeys, routes: e.routes, entries: e.entries, notices: e.notices)
     }
 
-    /// Takes the example out again. The example is only ever loaded into an empty history.
+    /// Takes the example out again. Anything of the person's own stays.
     public func removeExample() throws {
         let e = try ExampleData()
+        let mine = try database.read { db in try Trip.fetchAll(db).map(\.id) }.filter { id in !e.trips.contains { $0.id == id } }
+        try delete(entries: e.entries.map(\.id), notices: e.notices.map(\.id), sources: [e.source.id])
         try database.write { db in
-            _ = try Source.deleteOne(db, key: e.source.id)
-            _ = try Trip.deleteAll(db, keys: e.trips.map(\.id))
-            _ = try PlaceRow.deleteAll(db, keys: e.places.map(\.id))
+            let kept = Set(mine)
+            for t in e.trips where !kept.contains(t.id) { _ = try Trip.deleteOne(db, key: t.id) }
         }
-    }
-
-    public func rename(trip id: UUID, to name: String) throws {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        try database.write { db in
-            guard var trip = try Trip.fetchOne(db, key: id) else { return }
-            trip.name = trimmed
-            try trip.update(db)
-        }
-    }
-
-    // MARK: Reading
-
-    public func totals() throws -> Totals { try database.read { Totals(try Self.journeys($0)) } }
-
-    public func home() throws -> HomeSummary {
-        try database.read { db in
-            var home = HomeSummary()
-            let journeys = try Self.journeys(db)
-            let places = Dictionary(uniqueKeysWithValues: try PlaceRow.fetchAll(db).map { ($0.id, $0.place) })
-            home.totals = Totals(journeys)
-            home.places = PlaceCounts(visits: try Visit.fetchAll(db), places: places)
-            home.isExample = try Source.filter(Column("kind") == Source.Kind.example.rawValue).fetchCount(db) > 0
-
-            var seen = Set<WorldFlight>()
-            for j in journeys where j.mode == .plane && !j.needsCheck {
-                guard let a = j.fromPlaceID.flatMap({ places[$0] })?.coordinate,
-                      let b = j.toPlaceID.flatMap({ places[$0] })?.coordinate else { continue }
-                // There and back is one line on the map.
-                let ordered = (a.longitude, a.latitude) < (b.longitude, b.latitude) ? (a, b) : (b, a)
-                let flight = WorldFlight(from: ordered.0, to: ordered.1, isEstimated: j.kind == .estimated)
-                if seen.insert(flight).inserted { home.flights.append(flight) }
-            }
-            if let latest = journeys.filter({ $0.tripID != nil }).max(by: { $0.startedAt < $1.startedAt })?.tripID {
-                home.recentTrip = try Self.detail(db, latest, places)
-            }
-            return home
-        }
-    }
-
-    public func trip(_ id: UUID) throws -> TripDetail? {
-        try database.read { db in
-            let places = Dictionary(uniqueKeysWithValues: try PlaceRow.fetchAll(db).map { ($0.id, $0.place) })
-            return try Self.detail(db, id, places)
-        }
-    }
-
-    private static func journeys(_ db: Database) throws -> [Journey] {
-        try JourneyRow.order(Column("startedAt")).fetchAll(db).map(\.journey)
-    }
-
-    private static func detail(_ db: Database, _ id: UUID, _ places: [UUID: Place]) throws -> TripDetail? {
-        guard let trip = try Trip.fetchOne(db, key: id) else { return nil }
-        let legs = try JourneyRow.filter(Column("tripID") == id).order(Column("startedAt")).fetchAll(db).map { row in
-            let pieces = try RouteRow.filter(Column("journeyID") == row.id).order(Column("position")).fetchAll(db)
-            return TripDetail.Leg(
-                journey: row.journey, from: row.fromPlaceID.flatMap { places[$0] }, to: row.toPlaceID.flatMap { places[$0] },
-                route: pieces.map { RoutePiece(isEstimated: $0.isEstimated, points: Polyline.decode($0.line)) }
-            )
-        }
-        return TripDetail(trip: trip, legs: legs)
     }
 }

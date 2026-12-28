@@ -11,14 +11,14 @@ permissions:
   contents: read
 jobs:
   # GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the same job asks for
-  # three kinds of Mac, and any one that gets through is enough.
+  # two kinds of Mac, and any one that gets through is enough.
   # Put [pictures] in the commit message to only build and take pictures while working on the look.
   app:
     runs-on: ${{ matrix.mac }}
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15, macos-15-intel, macos-26]
+        mac: [macos-15, macos-26]
     timeout-minutes: 45
     env:
       ALL: ${{ !contains(github.event.head_commit.message, '[pictures]') }}
@@ -38,7 +38,7 @@ jobs:
         run: |
           xcodebuild build-for-testing -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
             -derivedDataPath build SWIFT_OPTIMIZATION_LEVEL=-O CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
-            || { grep -E "error" build.log | sort -u | head -60; tail -20 build.log; exit 1; }
+            || { grep -E "error:" -A3 build.log | grep -vE '^--$' | awk '!seen[$0]++' | head -400; exit 1; }
           grep -E "/milebook/(Milebook|Packages).*warning:" build.log | sort -u | head -30 || true
           xcrun simctl bootstatus "$SIM" -b > /dev/null
       - name: Pictures of every screen

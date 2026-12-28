@@ -1,0 +1,347 @@
+import MilebookCore
+import MilebookStore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Where old travels come from.
+struct BringHistoryScreen: View {
+    @Environment(AppModel.self) private var model
+    @State private var picksFiles = false
+    @State private var adds = false
+    @State private var photosDenied = false
+    /// A photo library of many years takes a moment.
+    @State private var isReadingPhotos = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if model.hasStarted { BackButton().padding(.leading, -5).padding(.top, 3) }
+                VStack(alignment: .leading, spacing: -5) { Text("Bring your"); Text("history") }
+                    .mbType(.screenTitle).foregroundStyle(MB.Colors.textPrimary)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, model.hasStarted ? 0 : 16)
+                Text("Start with the travels you already have.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                    .padding(.top, 5)
+                Image(.paperMap).resizable().scaledToFit()
+                    .padding(.leading, 13).padding(.trailing, -6)
+                    .padding(.top, 14).padding(.bottom, 6)
+                    .accessibilityHidden(true)
+                row("mappin.and.ellipse", "Google Maps Timeline", "The file you export from your phone", id: "bring-google") { model.go(.importSteps) }
+                line
+                row("point.topleft.down.to.point.bottomright.curvepath", "Route files", "GPX, KML, GeoJSON or JSON", id: "bring-files") { picksFiles = true }
+                line
+                row("photo", "Photos", isReadingPhotos ? "Looking for places in your photos" : "Places from pictures with a location", id: "bring-photos") { readPhotos() }
+                    .disabled(isReadingPhotos)
+                line
+                row("pencil", "Add by hand", "Old trips and flights you remember", id: "bring-hand") { adds = true }
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, MB.Spacing.margin)
+        }
+        .coversStatusBar()
+        .safeAreaInset(edge: .bottom) {
+            if !model.hasStarted {
+                Button("Start fresh") { model.offerTrackingOrOpen() }
+                    .buttonStyle(.strong)
+                    .accessibilityIdentifier("start-fresh")
+                    .padding(.horizontal, MB.Spacing.margin)
+                    .padding(.vertical, MB.Spacing.row)
+                    .background(MB.Colors.background)
+            }
+        }
+        .fileImporter(isPresented: $picksFiles, allowedContentTypes: FileKinds.all, allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result, !urls.isEmpty { model.importer.open(urls) }
+        }
+        .sheet(isPresented: $adds, onDismiss: { if !model.hasStarted, !model.atlas.isEmpty { model.offerTrackingOrOpen() } }) { AddJourneySheet() }
+        .alert("Milebook may not see your photos", isPresented: $photosDenied) {
+            Button("Open Settings") { openSettings() }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text("Allow photos in Settings to find places in them. Milebook only reads where and when they were taken.")
+        }
+    }
+
+    private var line: some View { Hairline().padding(.leading, 45) }
+
+    private func row(_ symbol: String, _ title: String, _ detail: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { IconRow(symbol: symbol, title: title, detail: detail) }
+            .buttonStyle(RowButtonStyle())
+            .accessibilityIdentifier(id)
+    }
+
+    private func readPhotos() {
+        Task {
+            guard await PhotoPlaces.ask() else { photosDenied = true; return }
+            isReadingPhotos = true
+            let raw = await PhotoPlaces.read()
+            isReadingPhotos = false
+            model.importer.add(photos: raw)
+        }
+    }
+}
+
+@MainActor func openSettings() {
+    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+}
+
+enum FileKinds {
+    /// Some apps save routes with no type at all, so a plain file may be chosen too. What is in it decides.
+    static let all: [UTType] = [.json, UTType(filenameExtension: "gpx") ?? .xml, UTType(filenameExtension: "kml") ?? .xml, UTType(filenameExtension: "geojson") ?? .json, .xml, .zip, .data]
+}
+
+/// How to get the file out of Google Maps.
+struct ImportStepsScreen: View {
+    @Environment(AppModel.self) private var model
+    @State private var picksFile = false
+
+    private let steps = [("Open Google Maps", "Tap your profile picture"), ("Your Timeline", "Tap the three dots at the top"),
+                         ("Location and privacy settings", "Tap Export Timeline data"), ("Save the file", "Then choose it here")]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                BackButton().padding(.leading, -5).padding(.top, 3)
+                VStack(alignment: .leading, spacing: -5) { Text("Import"); Text("Timeline") }
+                    .mbType(.screenTitle).foregroundStyle(MB.Colors.textPrimary)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                Text("On the phone that has your Google history:").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                    .padding(.top, 5)
+                FileDrawing().frame(width: 104, height: 136).frame(maxWidth: .infinity).padding(.top, 20).padding(.bottom, 26)
+                ForEach(steps.indices, id: \.self) { i in
+                    HStack(alignment: .top, spacing: 16) {
+                        Text("\(i + 1)").font(.system(size: 16, weight: .bold)).foregroundStyle(MB.Colors.onAccent)
+                            .frame(width: 29, height: 29).background(MB.Colors.accent, in: Circle())
+                            .padding(.top, 5)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 0) {
+                            if i > 0 { Hairline() }
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(steps[i].0).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
+                                Text(steps[i].1).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                            }
+                            .padding(.vertical, i == 0 ? 0 : 14)
+                            .padding(.bottom, i == 0 ? 14 : 0)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Step \(i + 1). \(steps[i].0). \(steps[i].1).")
+                }
+                Text("On Android: Settings, Location, Location services, Timeline, Export Timeline data. Files from Google Takeout work too.")
+                    .mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
+                    .padding(.top, 4)
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, MB.Spacing.margin)
+        }
+        .coversStatusBar()
+        .safeAreaInset(edge: .bottom) {
+            Button("Choose file") { picksFile = true }
+                .buttonStyle(.strong)
+                .accessibilityIdentifier("choose-file")
+                .padding(.horizontal, MB.Spacing.margin)
+                .padding(.vertical, MB.Spacing.row)
+                .background(MB.Colors.background)
+        }
+        .fileImporter(isPresented: $picksFile, allowedContentTypes: FileKinds.all, allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result, !urls.isEmpty { model.importer.open(urls) }
+        }
+    }
+}
+
+/// A sheet of paper with a small route on it.
+private struct FileDrawing: View {
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width - 4, h = size.height - 4, fold: CGFloat = 36, r: CGFloat = 15
+            func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: 2 + x, y: 2 + y) }
+            var page = Path()
+            page.move(to: at(r, 0))
+            page.addLine(to: at(w - fold, 0))
+            page.addLine(to: at(w, fold))
+            page.addLine(to: at(w, h - r))
+            page.addQuadCurve(to: at(w - r, h), control: at(w, h))
+            page.addLine(to: at(r, h))
+            page.addQuadCurve(to: at(0, h - r), control: at(0, h))
+            page.addLine(to: at(0, r))
+            page.addQuadCurve(to: at(r, 0), control: at(0, 0))
+            context.fill(page, with: .color(MB.Colors.surface))
+            var corner = Path()
+            corner.move(to: at(w - fold, 0))
+            corner.addLine(to: at(w - fold, fold - 9))
+            corner.addQuadCurve(to: at(w - fold + 9, fold), control: at(w - fold, fold))
+            corner.addLine(to: at(w, fold))
+            let ink = StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round)
+            context.stroke(page, with: .color(MB.Colors.textPrimary), style: ink)
+            context.stroke(corner, with: .color(MB.Colors.textPrimary), style: ink)
+            let stops = [at(20, 107), at(39, 79), at(58, 89), at(80, 59)]
+            context.stroke(Path { $0.addLines(stops) }, with: .color(MB.Colors.routeKnown), style: StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round))
+            for (i, s) in stops.enumerated() {
+                context.fill(Path(ellipseIn: CGRect(x: s.x - 5.6, y: s.y - 5.6, width: 11.2, height: 11.2)), with: .color(MB.Colors.routeKnown))
+                if i < 3 { context.fill(Path(ellipseIn: CGRect(x: s.x - 2.8, y: s.y - 2.8, width: 5.6, height: 5.6)), with: .color(MB.Colors.surface)) }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// While a file is read, and when something about it needs an answer.
+struct ImportingScreen: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var date = Date.now
+    @State private var password = ""
+    @State private var picksFile = false
+
+    var body: some View {
+        let job = model.importer
+        VStack(alignment: .leading, spacing: 0) {
+            BackButton().padding(.leading, -5).padding(.top, 3)
+                .opacity(isWorking ? 0 : 1).disabled(isWorking)
+            switch job.state {
+            case .idle, .working:
+                let share = if case .working(let p) = job.state { p } else { 1.0 }
+                PageTitle(title: "Building your atlas", detail: job.isPhotos ? "Finding the places in your photos." : "Reading \(job.name).")
+                ProgressView(value: share).progressViewStyle(.linear).tint(MB.Colors.accent)
+                    .scaleEffect(y: 2.2)
+                    .padding(.vertical, MB.Spacing.section)
+                    .accessibilityLabel("Import")
+                Text(step(share)).mbType(.body).foregroundStyle(MB.Colors.textPrimary)
+                    .contentTransition(.opacity)
+                Text("Everything happens on this iPhone. Your file is not sent anywhere.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                    .padding(.top, MB.Spacing.tight)
+                Spacer()
+            case .needsDate:
+                PageTitle(title: "When was this?", detail: "\(job.name) has a route but no dates in it.")
+                DatePicker("Day", selection: $date, in: ...Date.now, displayedComponents: .date).datePickerStyle(.graphical).tint(MB.Colors.accent).padding(.top, MB.Spacing.row)
+                Spacer()
+                Button("Add this route") { job.add(date: date) }.buttonStyle(.main)
+            case .needsPassword(let wrong):
+                PageTitle(title: "Locked backup", detail: wrong ? "That password did not open the file. Try again." : "Enter the password you chose when you saved \(job.name).")
+                SecureField("Password", text: $password).mbType(.body)
+                    .padding(.horizontal, 14).frame(minHeight: 50)
+                    .background(MB.Colors.fill, in: RoundedRectangle(cornerRadius: MB.Radius.button, style: .continuous))
+                    .padding(.top, MB.Spacing.section)
+                    .onSubmit { if !password.isEmpty { job.unlock(password: password) } }
+                Spacer()
+                Button("Open backup") { job.unlock(password: password) }.buttonStyle(.main).disabled(password.isEmpty)
+            case .failed(let title, let fix):
+                PageTitle(title: title, detail: fix)
+                Spacer()
+                VStack(spacing: MB.Spacing.row) {
+                    if job.isPhotos { Button("Open Settings") { openSettings() }.buttonStyle(.main) } else { Button("Choose another file") { picksFile = true }.buttonStyle(.main) }
+                    Button("Not now") { leave() }.buttonStyle(.outline)
+                }
+            case .nothingNew:
+                PageTitle(title: "Nothing new here", detail: job.isPhotos ? "The places in your photos are already in Milebook." : "Everything in \(job.name) is already in Milebook, so nothing was added twice.")
+                Spacer()
+                Button("Done") { leave() }.buttonStyle(.main).accessibilityIdentifier("import-done")
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, MB.Spacing.row)
+        .animation(.easeOut(duration: 0.2), value: job.state)
+        .fileImporter(isPresented: $picksFile, allowedContentTypes: FileKinds.all, allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result, !urls.isEmpty { job.open(urls) }
+        }
+        .onDisappear { if !isWorking { job.stop() } }
+        .interactiveDismissDisabled(isWorking)
+    }
+
+    private var isWorking: Bool { if case .working = model.importer.state { true } else { false } }
+
+    private func leave() {
+        model.importer.stop()
+        dismiss()
+    }
+
+    private func step(_ share: Double) -> String {
+        switch share {
+        case ..<0.5: "Reading your history"
+        case ..<0.72: "Putting journeys together"
+        case ..<0.88: "Taking out jumps and doubles"
+        default: "Finding your trips"
+        }
+    }
+}
+
+/// What the import found.
+struct AtlasReadyScreen: View {
+    @Environment(AppModel.self) private var model
+    let outcome: ImportOutcome
+
+    var body: some View {
+        let atlas = model.atlas, years = atlas.days.first.map { ($0.year, atlas.days.last!.year) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Group {
+                    BackButton().padding(.leading, -5).padding(.top, 3)
+                    VStack(alignment: .leading, spacing: -5) { Text("Your atlas"); Text("is ready") }
+                        .mbType(.screenTitle).foregroundStyle(MB.Colors.textPrimary)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                    if let years {
+                        let count = years.1 - years.0 + 1
+                        HStack(alignment: .lastTextBaseline, spacing: 12) {
+                            Text("\(count)").font(.system(size: 128, weight: .bold)).tracking(-7).foregroundStyle(MB.Colors.accent)
+                                .minimumScaleFactor(0.5)
+                            Text(count == 1 ? "year" : "years").font(.system(size: 50, weight: .heavy)).tracking(-2).foregroundStyle(MB.Colors.textPrimary)
+                        }
+                        .lineLimit(1)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                        .padding(.top, -10).padding(.bottom, -20)
+                        .accessibilityElement(children: .combine)
+                        Text(years.0 == years.1 ? String(years.0) : "\(String(years.0)) to \(String(years.1))").mbType(.body).foregroundStyle(MB.Colors.textSecondary)
+                    }
+                }
+                .padding(.horizontal, 18)
+                WorldMap(flights: atlas.flights, cities: atlas.counts.cities.map(\.coordinate), latest: atlas.latestPlace?.coordinate)
+                    .padding(.top, 26).padding(.bottom, 32)
+                    .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    Hairline()
+                    HStack {
+                        Text(model.text.text(atlas.totals.lifetime.total)).mbType(.tripName).foregroundStyle(MB.Colors.textPrimary)
+                        Spacer()
+                        Text(places(atlas.counts)).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                    }
+                    .frame(minHeight: 57)
+                    Hairline()
+                    let waiting = atlas.totals.waitingForCheck
+                    if waiting > 0 || outcome.report.needsCheck > 0 {
+                        let count = atlas.isExample ? atlas.review(.all).count : waiting
+                        Button { model.go(.review) } label: {
+                            LinkRow(title: count == 1 ? "Review 1 journey" : "Review \(count.formatted()) journeys").frame(minHeight: 57)
+                        }
+                        .buttonStyle(RowButtonStyle())
+                        .accessibilityIdentifier("review")
+                        Hairline()
+                    }
+                    let fixed = outcome.report.corrected + outcome.report.jumpsRemoved
+                    if fixed > 0 {
+                        HStack { Text("\(fixed.formatted()) mistakes in the file were corrected.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary); Spacer() }
+                            .padding(.top, MB.Spacing.row)
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+        }
+        .coversStatusBar()
+        .safeAreaInset(edge: .bottom) {
+            Button("Open my atlas") { model.offerTrackingOrOpen() }
+                .buttonStyle(.main)
+                .accessibilityIdentifier("open-atlas")
+                .padding(.horizontal, MB.Spacing.margin)
+                .padding(.vertical, MB.Spacing.row)
+                .background(MB.Colors.background)
+        }
+    }
+
+    private func places(_ counts: PlaceCounts) -> String {
+        let c = counts.countries.count, s = counts.states.count
+        let countries = c == 1 ? "1 country" : "\(c) countries"
+        return s == 0 ? countries : "\(countries), \(s == 1 ? "1 state" : "\(s) states")"
+    }
+}

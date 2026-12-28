@@ -68,6 +68,24 @@ public struct DistanceText: Sendable {
     /// "148,206 mi"
     public func text(_ meters: Double) -> String { "\(number(meters)) \(unit.symbol)" }
 
+    /// "3.8 mi" below ten, whole numbers above.
+    public func short(_ meters: Double) -> String { meters / unit.meters < 9.95 ? tenths(meters) : text(meters) }
+
+    /// "19.7 mi", for the parts of a day.
+    public func tenths(_ meters: Double) -> String {
+        "\((meters / unit.meters).formatted(.number.precision(.fractionLength(1)).locale(locale))) \(unit.symbol)"
+    }
+
+    /// Height above the sea: "12,095 ft". Feet go with miles, meters with kilometers.
+    public func height(_ meters: Double) -> String { "\(heightNumber(meters)) \(unit == .miles ? "ft" : "m")" }
+
+    public func heightNumber(_ meters: Double) -> String {
+        Int((meters * heightScale).rounded()).formatted(.number.locale(locale))
+    }
+
+    /// Units of height in a meter.
+    public var heightScale: Double { unit == .miles ? 3.280839895 : 1 }
+
     /// Recorded and estimated as whole numbers that always add up to the total shown beside them.
     public func parts(_ sum: DistanceSum) -> (total: Int, recorded: Int, estimated: Int) {
         let total = whole(sum.total)

@@ -133,10 +133,12 @@ struct RoundIcon: View {
 
 struct BackButton: View {
     var overPhoto = false
+    /// Over a dark map.
+    var dark = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        Button { dismiss() } label: { RoundIcon(symbol: "chevron.left", overPhoto: overPhoto) }
+        Button { dismiss() } label: { if dark { DarkRound(symbol: "chevron.left") } else { RoundIcon(symbol: "chevron.left", overPhoto: overPhoto) } }
             .buttonStyle(.plain)
             .accessibilityLabel("Back")
             .accessibilityIdentifier("back")
@@ -149,6 +151,241 @@ struct RowButtonStyle: ButtonStyle {
         configuration.label
             .contentShape(Rectangle())
             .background(configuration.isPressed ? MB.Colors.fill : .clear)
+    }
+}
+
+/// Three dots with a menu. White over a photo, plain on a page.
+struct MoreMenu<Content: View>: View {
+    var overPhoto = false
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Menu { content } label: {
+            if overPhoto { RoundIcon(symbol: "ellipsis", overPhoto: true) } else { PlainIcon(symbol: "ellipsis") }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("more")
+    }
+}
+
+/// An icon with nothing around it, still 44 points to tap.
+struct PlainIcon: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(MB.Colors.textPrimary)
+            .frame(width: MB.Size.touchTarget, height: MB.Size.touchTarget)
+            .contentShape(Rectangle())
+    }
+}
+
+/// A small gray round button: close, the day before, swap.
+struct QuietIcon: View {
+    let symbol: String
+    var size: CGFloat = 34
+
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(MB.Colors.textPrimary)
+            .frame(width: size, height: size)
+            .background(MB.Colors.fill, in: Circle())
+            .frame(width: max(size, MB.Size.touchTarget), height: max(size, MB.Size.touchTarget))
+            .contentShape(Rectangle())
+    }
+}
+
+/// Blue words that do something.
+struct LinkButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.mbType(.button).foregroundStyle(MB.Colors.accentText)
+            .opacity(configuration.isPressed ? 0.5 : 1)
+            .frame(minWidth: MB.Size.touchTarget, minHeight: MB.Size.touchTarget)
+            .contentShape(Rectangle())
+    }
+}
+
+extension ButtonStyle where Self == LinkButtonStyle { static var link: Self { .init() } }
+
+// MARK: - Whole pages
+
+/// Back button, title and a list below: the frame of most pages.
+struct TitledPage<Trailing: View, Content: View>: View {
+    let title: String
+    var detail: String?
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                HStack { BackButton(); Spacer(); trailing }
+                    .padding(.horizontal, -5)
+                    .padding(.top, 3)
+                PageTitle(title: title, detail: detail)
+                    .padding(.top, 1)
+                    .padding(.bottom, MB.Spacing.margin)
+                content
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, MB.Spacing.section)
+        }
+        .coversStatusBar()
+    }
+}
+
+extension TitledPage where Trailing == EmptyView {
+    init(title: String, detail: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, detail: detail, trailing: { EmptyView() }, content: content)
+    }
+}
+
+/// The top of a sheet: title and a cross.
+struct SheetTop: View {
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        HStack {
+            Text(title).mbType(.sheetTitle).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { dismiss() } label: { QuietIcon(symbol: "xmark") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+                .accessibilityIdentifier("close")
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 14)
+        .padding(.top, 26)
+        .padding(.bottom, 4)
+    }
+}
+
+extension View {
+    /// The look of every sheet: warm paper, a grab bar and large corners.
+    func milebookSheet() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(MB.Colors.background)
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(MB.Radius.sheet)
+            .presentationBackground(MB.Colors.background)
+    }
+}
+
+/// A gray name on the left and a bold value on the right.
+struct ValueRow<Value: View>: View {
+    let name: String
+    @ViewBuilder var value: Value
+
+    var body: some View {
+        HStack(spacing: MB.Spacing.row) {
+            Text(name).mbType(.body).foregroundStyle(MB.Colors.textSecondary)
+            Spacer(minLength: 0)
+            value
+        }
+        .frame(minHeight: 48)
+    }
+}
+
+/// Icon, title and one line about it.
+struct IconRow: View {
+    let symbol: String
+    let title: String
+    var detail: String?
+    var hasChevron = true
+
+    var body: some View {
+        HStack(spacing: 15) {
+            Image(systemName: symbol).font(.system(size: 22, weight: .regular)).foregroundStyle(MB.Colors.textPrimary)
+                .frame(width: MB.Size.rowIcon)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
+                if let detail { Text(detail).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            if hasChevron { Chevron() }
+        }
+        .frame(minHeight: 66)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Bold name, gray value, chevron.
+struct LinkRow: View {
+    let title: String
+    var value = ""
+    var isBig = false
+
+    var body: some View {
+        HStack(spacing: MB.Spacing.row) {
+            Text(title).mbType(isBig ? .listTitle : .rowTitle).foregroundStyle(MB.Colors.textPrimary)
+            Spacer(minLength: 0)
+            Text(value).mbType(isBig ? .tripName : .secondary).foregroundStyle(isBig ? MB.Colors.textPrimary : MB.Colors.textSecondary)
+                .multilineTextAlignment(.trailing)
+            Chevron()
+        }
+        .frame(minHeight: isBig ? 58 : 54)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A dashed line and the word, wherever a number was worked out and not measured.
+struct EstimatedTag: View {
+    var isBold = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Path { $0.move(to: CGPoint(x: 1.5, y: 1.5)); $0.addLine(to: CGPoint(x: 21, y: 1.5)) }
+                .stroke(MB.Colors.routeKnown, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [3.4, 5.2]))
+                .frame(width: 22.5, height: 3)
+            Text("Estimated").mbType(isBold ? .button : .secondary).foregroundStyle(isBold ? MB.Colors.textPrimary : MB.Colors.textSecondary)
+        }
+    }
+}
+
+/// A short remark under or over a map: no connection, maps are off.
+struct MapNote: View {
+    @Environment(AppModel.self) private var model
+    var what = "The land"
+
+    var body: some View {
+        if let text {
+            Text(text).mbType(.caption).foregroundStyle(MB.Colors.textPrimary)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(MB.Colors.surface, in: Capsule())
+                .mbShadow(MB.Shadow.floating)
+                .padding(8)
+        }
+    }
+
+    private var text: String? {
+        if !model.settings.loadsMaps { return "Maps from the internet are off in Settings." }
+        return model.connection.isOnline ? nil : "\(what) shows when you are online."
+    }
+}
+
+/// Text to search for.
+struct SearchField: View {
+    let prompt: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(MB.Colors.textSecondary)
+            TextField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(MB.Colors.textSecondary))
+                .mbType(.body).foregroundStyle(MB.Colors.textPrimary)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .accessibilityIdentifier("search-field")
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(MB.Colors.textSecondary) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 42)
+        .background(MB.Colors.fill, in: RoundedRectangle(cornerRadius: MB.Radius.button, style: .continuous))
     }
 }
 
@@ -287,11 +524,8 @@ struct CoverPhoto: View {
 
     var body: some View {
         GeometryReader { space in
-            Image(name)
-                .resizable()
-                .scaledToFill()
+            TravelPhoto(name: name)
                 .frame(width: space.size.width, height: space.size.height)
-                .clipped()
                 .overlay(alignment: .bottom) {
                     MB.Colors.photoFade.frame(height: space.size.height * 0.68)
                 }
@@ -333,7 +567,10 @@ struct NothingYet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: MB.Spacing.section) {
                 PageTitle(title: title, detail: explanation)
-                Button("See an example") { model.loadExample() }.buttonStyle(.main)
+                VStack(spacing: MB.Spacing.row) {
+                    Button("Bring your history") { model.go(.bringHistory) }.buttonStyle(.main)
+                    Button("See an example") { model.loadExample() }.buttonStyle(.outline)
+                }
             }
             .padding(.horizontal, MB.Spacing.margin)
             .padding(.top, MB.Spacing.section)
