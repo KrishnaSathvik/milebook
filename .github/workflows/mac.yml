@@ -1,0 +1,72 @@
+name: One Mac
+# Builds, tests and takes pictures on one kind of Mac. Called by ios.yml.
+on:
+  workflow_call:
+    inputs:
+      mac: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 100
+    env:
+      MESSAGE: ${{ github.event.head_commit.message }}
+      ALL: ${{ !contains(github.event.head_commit.message, '[pictures]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries that were built before
+        uses: actions/cache/restore@v4
+        with:
+          path: build
+          key: build-${{ inputs.mac }}-${{ github.sha }}
+          restore-keys: build-${{ inputs.mac }}-
+      - name: Use Xcode 26 and start an iPhone 16 simulator
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[]|select(.platform=="iOS" and .isAvailable)]|last.identifier')
+          sim=$(xcrun simctl create Milebook com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
+          echo "SIM=$sim" >> "$GITHUB_ENV"
+          xcrun simctl boot "$sim"
+      - name: Test the data and the maths
+        if: env.ALL == 'true'
+        run: set -o pipefail; swift test --package-path Packages/MilebookKit 2>&1 | grep -vE '^\[|◇' | tail -90
+      - name: Build
+        run: |
+          xcodebuild build-for-testing -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
+            -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES -showBuildTimingSummary \
+            OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -warn-long-expression-type-checking=700 -Xfrontend -warn-long-function-bodies=1500' SWIFT_OPTIMIZATION_LEVEL=-O CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            || { grep -E "error:" -A3 build.log | grep -vE '^--$' | awk '!seen[$0]++' | head -400; grep -E "warning:.*(actor|isolat|Sendable)" build.log | sort -u | head -5; exit 1; }
+          sed -n '/Build Timing Summary/,$p' build.log | head -12
+          grep -E "/milebook/(Milebook|Packages).*warning:" build.log | sort -u | head -30 || true
+          xcrun simctl bootstatus "$SIM" -b > /dev/null
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: build
+          key: build-${{ inputs.mac }}-${{ github.sha }}
+      - name: Pictures of every screen
+        run: |
+          only=$(sed -nE 's/.*\[only ([^]]+)\].*/\1/p' <<< "$MESSAGE" | head -1)
+          scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/Milebook.app shots "$SIM" "$only"
+          xcrun simctl spawn "$SIM" log show --last 10m --predicate 'process == "Milebook" AND messageType >= 16' --style compact | tail -40 > shots/log.txt || true
+          cp Milebook.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved shots/
+      - name: Pictures as text, for reading them from the log
+        run: |
+          cd shots
+          for f in *.png; do sips -s format jpeg -s formatOptions 80 "$f" --out "${f%.png}.jpg" > /dev/null; done
+          tar -cf - *.jpg log.txt Package.resolved | base64 -b 3000 | sed 's/^/SHOT:/'
+      - uses: actions/upload-artifact@v4
+        with: { name: "shots-${{ inputs.mac }}", path: shots }
+      - name: Walk through the app as a new user
+        if: env.ALL == 'true'
+        run: |
+          set -o pipefail
+          # Two invented years, so that the import is tested from the file to the last screen.
+          mkdir -p /tmp/milebook-test
+          swift run --package-path Packages/MilebookKit makehistory 800 iphone /tmp/milebook-test/Timeline.json
+          xcodebuild test-without-building -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
+            -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed" | tail -60
+      - name: Drive across Denver and let the app record it
+        if: env.ALL == 'true' && !cancelled()
+        run: scripts/drive.sh "$SIM"

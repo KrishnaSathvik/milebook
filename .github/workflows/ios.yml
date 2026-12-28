@@ -9,63 +9,34 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+  actions: read
+# GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the same work is asked for on
+# several kinds of Mac, and asked for again a while later when none of the fast ones has begun. One is enough.
+# Put [pictures] in the commit message to only build and take pictures while working on the look,
+# and [only name|name] to take just the pictures whose names fit.
 jobs:
-  # GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the same job asks for
-  # three kinds of Mac, and any one that gets through is enough.
-  # Put [pictures] in the commit message to only build and take pictures while working on the look,
-  # and [only name|name] to take just the pictures whose names fit.
-  app:
-    runs-on: ${{ matrix.mac }}
-    strategy:
-      fail-fast: true
-      matrix:
-        # The Intel Mac is slow, but it has a line of its own. It only helps with building and pictures.
-        mac: ${{ fromJSON(contains(github.event.head_commit.message, '[pictures]') && '["macos-15","macos-26","macos-latest","macos-15-intel","macos-26-intel"]' || '["macos-15","macos-26","macos-latest"]') }}
-    timeout-minutes: 100
-    env:
-      MESSAGE: ${{ github.event.head_commit.message }}
-      ALL: ${{ !contains(github.event.head_commit.message, '[pictures]') }}
+  first:
+    strategy: { fail-fast: true, matrix: { mac: [macos-15, macos-26, macos-latest] } }
+    uses: ./.github/workflows/mac.yml
+    with: { mac: "${{ matrix.mac }}" }
+  # Slow, but with a line of its own. Only for building and pictures.
+  intel:
+    if: contains(github.event.head_commit.message, '[pictures]')
+    uses: ./.github/workflows/mac.yml
+    with: { mac: macos-26-intel }
+  wait:
+    runs-on: ubuntu-latest
+    outputs: { again: "${{ steps.look.outputs.again }}" }
     steps:
-      - uses: actions/checkout@v4
-      - name: Use Xcode 26 and start an iPhone 16 simulator
+      - id: look
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[]|select(.platform=="iOS" and .isAvailable)]|last.identifier')
-          sim=$(xcrun simctl create Milebook com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
-          echo "SIM=$sim" >> "$GITHUB_ENV"
-          xcrun simctl boot "$sim"
-      - name: Test the data and the maths
-        if: env.ALL == 'true'
-        run: set -o pipefail; swift test --package-path Packages/MilebookKit 2>&1 | grep -vE '^\[|◇' | tail -90
-      - name: Build
-        run: |
-          xcodebuild build-for-testing -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
-            -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES SWIFT_OPTIMIZATION_LEVEL=-O CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
-            || { grep -E "error:" -A3 build.log | grep -vE '^--$' | awk '!seen[$0]++' | head -400; grep -E "warning:.*(actor|isolat|Sendable)" build.log | sort -u | head -5; exit 1; }
-          grep -E "/milebook/(Milebook|Packages).*warning:" build.log | sort -u | head -30 || true
-          xcrun simctl bootstatus "$SIM" -b > /dev/null
-      - name: Pictures of every screen
-        run: |
-          only=$(sed -nE 's/.*\[only ([^]]+)\].*/\1/p' <<< "$MESSAGE" | head -1)
-          scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/Milebook.app shots "$SIM" "$only"
-          xcrun simctl spawn "$SIM" log show --last 10m --predicate 'process == "Milebook" AND messageType >= 16' --style compact | tail -40 > shots/log.txt || true
-          cp Milebook.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved shots/
-      - name: Pictures as text, for reading them from the log
-        run: |
-          cd shots
-          for f in *.png; do sips -s format jpeg -s formatOptions 80 "$f" --out "${f%.png}.jpg" > /dev/null; done
-          tar -cf - *.jpg log.txt Package.resolved | base64 -b 3000 | sed 's/^/SHOT:/'
-      - uses: actions/upload-artifact@v4
-        with: { name: "shots-${{ matrix.mac }}", path: shots }
-      - name: Walk through the app as a new user
-        if: env.ALL == 'true'
-        run: |
-          set -o pipefail
-          # Two invented years, so that the import is tested from the file to the last screen.
-          mkdir -p /tmp/milebook-test
-          swift run --package-path Packages/MilebookKit makehistory 800 iphone /tmp/milebook-test/Timeline.json
-          xcodebuild test-without-building -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
-            -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed" | tail -60
-      - name: Drive across Denver and let the app record it
-        if: env.ALL == 'true' && !cancelled()
-        run: scripts/drive.sh "$SIM"
+          sleep 780
+          begun=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" --jq '[.jobs[]|select((.name|startswith("first")) and .status!="queued" and .conclusion!="cancelled")]|length')
+          echo "again=$([ "$begun" = 0 ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+  second:
+    needs: wait
+    if: needs.wait.outputs.again == 'yes'
+    strategy: { fail-fast: true, matrix: { mac: [macos-15, macos-26, macos-latest] } }
+    uses: ./.github/workflows/mac.yml
+    with: { mac: "${{ matrix.mac }}" }
