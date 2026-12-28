@@ -159,8 +159,10 @@ private let us = Locale(identifier: "en_US")
 
     @Test func places() {
         let counts = PlaceCounts(visits: data.visits, places: Dictionary(uniqueKeysWithValues: data.places.map { ($0.id, $0) }))
+        #expect(counts.parks.count == 9 && counts.parks[0].code == "Rocky Mountain")
+        #expect(counts.states.prefix(3).map(\.code) == ["OR", "MS", "HI"] && counts.states.prefix(3).map(\.arrivedBy) == [.train, .car, .plane])
         #expect(counts.countries.count == 8 && counts.states.count == 25 && counts.cities.count == 143)
-        #expect(!counts.states.contains("ID")) // only passed through
+        #expect(!counts.states.contains { $0.code == "ID" } && counts.passedStates == ["AR", "DE", "ID", "MT"]) // only passed through
     }
 
     @Test func coloradoLoop() {

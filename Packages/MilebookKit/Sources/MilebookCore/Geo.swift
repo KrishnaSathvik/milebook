@@ -61,6 +61,16 @@ public enum Geo {
         return sphereDistance(a, b)
     }
 
+    /// Close enough for comparing and grouping, and far quicker. Off by at most half a percent.
+    public static func quickDistance(_ a: Coordinate, _ b: Coordinate) -> Double {
+        var dLon = abs(b.longitude - a.longitude)
+        if dLon > 180 { dLon = 360 - dLon }
+        let dLat = abs(b.latitude - a.latitude)
+        if dLat + dLon > 2 { return sphereDistance(a, b) }
+        let x = dLon * cos((a.latitude + b.latitude) * .pi / 360)
+        return (dLat * dLat + x * x).squareRoot() * .pi / 180 * meanRadius
+    }
+
     static func sphereDistance(_ a: Coordinate, _ b: Coordinate) -> Double {
         let p1 = a.latitude * .pi / 180, p2 = b.latitude * .pi / 180
         let dl = (b.longitude - a.longitude) * .pi / 180
@@ -71,6 +81,17 @@ public enum Geo {
     /// Length of a line of points in meters.
     public static func length(of points: [Coordinate]) -> Double {
         zip(points, points.dropFirst()).reduce(0) { $0 + distance($1.0, $1.1) }
+    }
+
+    /// How far along a line the point nearest to `c` is, in meters from the start.
+    public static func distanceAlong(_ line: [Coordinate], to c: Coordinate) -> Double {
+        var best = (off: Double.infinity, along: 0.0), walked = 0.0
+        for (i, p) in line.enumerated() {
+            if i > 0 { walked += distance(line[i - 1], p) }
+            let off = quickDistance(p, c)
+            if off < best.off { best = (off, walked) }
+        }
+        return best.along
     }
 
     /// Points along the shortest path between two places, for drawing a flight.

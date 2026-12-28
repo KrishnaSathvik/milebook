@@ -7,7 +7,10 @@ var products: [Product] = [.library(name: "MilebookCore", targets: ["MilebookCor
 var dependencies: [Package.Dependency] = []
 var targets: [Target] = [
     .target(name: "MilebookCore", resources: [.process("Resources")]),
-    .testTarget(name: "MilebookCoreTests", dependencies: ["MilebookCore"]),
+    // Invented travel histories in the real file formats, for tests. Never anyone's own.
+    .target(name: "MadeUpHistory", dependencies: ["MilebookCore"]),
+    .executableTarget(name: "makehistory", dependencies: ["MadeUpHistory"]),
+    .testTarget(name: "MilebookCoreTests", dependencies: ["MilebookCore", "MadeUpHistory"]),
 ]
 
 #if os(macOS)
@@ -15,7 +18,7 @@ products.append(.library(name: "MilebookStore", targets: ["MilebookStore"]))
 dependencies.append(.package(url: "https://github.com/groue/GRDB.swift", from: "7.0.0"))
 targets += [
     .target(name: "MilebookStore", dependencies: ["MilebookCore", .product(name: "GRDB", package: "GRDB.swift")]),
-    .testTarget(name: "MilebookStoreTests", dependencies: ["MilebookStore"]),
+    .testTarget(name: "MilebookStoreTests", dependencies: ["MilebookStore", "MadeUpHistory"]),
 ]
 #endif
 

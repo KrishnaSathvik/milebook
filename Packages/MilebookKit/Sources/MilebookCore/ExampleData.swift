@@ -9,6 +9,8 @@ public struct ExampleData: Sendable {
     public var trips: [Trip] = []
     public var journeys: [Journey] = []
     public var routes: [UUID: [RoutePiece]] = [:]
+    public var entries: [JournalEntry] = []
+    public var notices: [Notice] = []
 
     public static let coloradoTripID = id(1, 1)
 
@@ -24,7 +26,13 @@ public struct ExampleData: Sendable {
                 longitude = try c.decode(Double.self)
             }
         }
+        /// Encoded lines along real roads and tracks.
         var coloradoLegs: [String]
+        var highway1: [String]
+        var train: String
+        var review: [String: String]
+        /// Day of the year, then miles by car, on foot, by bike and by plane. A sixth number means the car miles are estimated.
+        var days2026: [[Double]]
         var cities: [City]
     }
 
@@ -48,19 +56,22 @@ public struct ExampleData: Sendable {
         let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
         source = Source(id: Self.id(0, 1), kind: .example, name: "Example", importedAt: Self.date(2026, 12, 28))
         addCities(file.cities)
+        addParks()
         addColorado(file.coloradoLegs)
         let flown = addFlights()
-        addOtherTrips()
+        addOtherTrips(file)
         addEverydayMiles(flown: flown)
-        addMilesOf2026()
+        addMilesOf2026(file.days2026)
+        addReview(file.review)
+        addMemories()
     }
 
     private mutating func add(_ mode: TravelMode, _ start: Date, hours: Double, recorded: Double, estimated: Double = 0,
-                              from: UUID? = nil, to: UUID? = nil, trip: UUID? = nil, zone: String = denver) {
+                              from: UUID? = nil, to: UUID? = nil, trip: UUID? = nil, zone: String = denver, endZone: String? = nil) {
         journeys.append(Journey(
             id: Self.id(3, journeys.count + 1), tripID: trip, sourceID: source.id, fromPlaceID: from, toPlaceID: to,
             mode: mode, startedAt: start, endedAt: start.addingTimeInterval(hours * 3600), timeZone: zone,
-            distance: DistanceSum(recorded: recorded, estimated: estimated)
+            endTimeZone: endZone, distance: DistanceSum(recorded: recorded, estimated: estimated)
         ))
     }
 
@@ -68,7 +79,7 @@ public struct ExampleData: Sendable {
 
     private mutating func addCities(_ cities: [File.City]) {
         let years = ["MX": 2015, "GB": 2016, "FR": 2016, "IT": 2016, "JP": 2019, "TH": 2019, "IS": 2022]
-        let states = ["OR": (2026, 6, 12), "MS": (2025, 4, 18), "HI": (2023, 11, 4), "AK": (2018, 7, 6), "FL": (2017, 3, 11), "NY": (2014, 10, 3)]
+        let states = ["OR": (2026, 6, 12), "MS": (2025, 4, 18), "HI": (2023, 11, 4), "AK": (2018, 6, 14), "FL": (2017, 3, 11), "NY": (2014, 10, 3)]
         for (index, city) in cities.enumerated() {
             let place = Place(id: Self.id(2, index + 1), name: city.name, kind: .city,
                               coordinate: Coordinate(city.latitude, city.longitude),
@@ -78,8 +89,9 @@ public struct ExampleData: Sendable {
             if index < 7 { day = (2026, 8, 4) }
             else if let year = years[city.country] { day = (year, 9, 3 + index % 9) }
             else { day = states[city.region] ?? (2014 + index % 12, 1 + index % 11, 1 + index % 27) }
-            visits.append(Visit(id: Self.id(4, index + 1), placeID: place.id,
-                                arrivedAt: Self.date(day.0, day.1, day.2), timeZone: Self.denver))
+            let by: TravelMode = city.country != "US" || ["HI", "AK", "NY", "FL"].contains(city.region) ? .plane : city.region == "OR" ? .train : .car
+            visits.append(Visit(id: Self.id(4, index + 1), placeID: place.id, sourceID: source.id, arrivedAt: Self.date(day.0, day.1, day.2),
+                                leftAt: Self.date(day.0, day.1, day.2, 20), timeZone: Self.denver, arrivedBy: by))
         }
         // States you only went through: never counted as visited.
         let passed: [(String, String, Double, Double)] = [
@@ -90,9 +102,31 @@ public struct ExampleData: Sendable {
             let place = Place(id: Self.id(2, 500 + index), name: p.0, kind: .city, coordinate: Coordinate(p.2, p.3),
                               city: p.0, region: p.1, country: "US")
             places.append(place)
-            visits.append(Visit(id: Self.id(4, 500 + index), placeID: place.id, arrivedAt: Self.date(2021, 7, 2 + index),
+            visits.append(Visit(id: Self.id(4, 500 + index), placeID: place.id, sourceID: source.id, arrivedAt: Self.date(2021, 7, 2 + index),
                                 timeZone: Self.denver, onlyPassedThrough: true))
         }
+    }
+
+    private mutating func addParks() {
+        let parks: [(String, String, Double, Double, (Int, Int, Int))] = [
+            ("Rocky Mountain", "CO", 40.4415, -105.7542, (2026, 8, 5)), ("Zion", "UT", 37.2594, -112.9507, (2025, 5, 11)),
+            ("Yosemite", "CA", 37.7456, -119.5936, (2024, 9, 21)), ("Grand Canyon", "AZ", 36.0575, -112.1430, (2023, 4, 8)),
+            ("Mount Rainier", "WA", 46.7860, -121.7350, (2022, 8, 13)), ("Yellowstone", "WY", 44.4605, -110.8281, (2021, 7, 5)),
+            ("Great Smoky Mountains", "TN", 35.5628, -83.4985, (2019, 5, 25)), ("Everglades", "FL", 25.3950, -80.5831, (2017, 3, 12)),
+            ("Arches", "UT", 38.7436, -109.4993, (2015, 6, 20)),
+        ]
+        for (index, p) in parks.enumerated() {
+            let place = Place(id: Self.id(2, 700 + index), name: p.0, kind: .park, coordinate: Coordinate(p.2, p.3), region: p.1, country: "US", park: p.0)
+            places.append(place)
+            visits.append(Visit(id: Self.id(4, 700 + index), placeID: place.id, sourceID: source.id, arrivedAt: Self.date(p.4.0, p.4.1, p.4.2, 11),
+                                leftAt: Self.date(p.4.0, p.4.1, p.4.2, 16), timeZone: Self.denver, arrivedBy: .car))
+        }
+    }
+
+    private mutating func addStop(_ name: String, _ c: Coordinate, _ region: String) -> UUID {
+        let place = Place(id: Self.id(2, 800 + places.count { $0.kind == .stop }), name: name, kind: .stop, coordinate: c, region: region, country: "US")
+        places.append(place)
+        return place.id
     }
 
     private func place(_ name: String) -> UUID { places.first { $0.name == name }!.id }
@@ -114,18 +148,44 @@ public struct ExampleData: Sendable {
             journeys[journeys.count - 1].movingTime = t.moving * 60
             routes[journeys.last!.id] = [RoutePiece(isEstimated: false, points: points)]
         }
+        func stop(_ name: String, _ c: Coordinate, _ leg: Int, _ from: (Int, Int), _ to: (Int, Int), note: String? = nil, photo: String? = nil) {
+            let journey = journeys.count - 6 + leg, line = routes[journeys[journey].id]![0].points
+            journeys[journey].stops.append(JourneyStop(
+                name: name, coordinate: c, arrivedAt: Self.date(2026, 8, 4 + leg, from.0, from.1), leftAt: Self.date(2026, 8, 4 + leg, to.0, to.1),
+                along: Geo.distanceAlong(line, to: c), note: note, photo: photo))
+        }
+        stop("Trail Ridge", Coordinate(40.4415, -105.7542), 1, (9, 40), (11, 5), note: "Alpine visitor center")
+        stop("Granby", Coordinate(40.0861, -105.9395), 1, (12, 20), (13, 5), note: "Lunch")
+        stop("Independence Pass", Coordinate(39.1086, -106.5637), 4, (9, 32), (10, 14), photo: "example-independence-pass")
+        stop("Leadville", Coordinate(39.2508, -106.2925), 4, (11, 24), (12, 31), note: "Lunch")
+        stop("Idaho Springs", Coordinate(39.7425, -105.5136), 5, (12, 33), (13, 9))
     }
 
-    private mutating func addOtherTrips() {
+    private mutating func addOtherTrips(_ file: File) {
         let pacific = "America/Los_Angeles"
         trips.append(Trip(id: Self.id(1, 2), name: "Seattle to Los Angeles"))
         add(.train, Self.date(2026, 6, 12, 9, 50, zone: pacific), hours: 35, recorded: 1377 * Self.mile,
             from: place("Seattle"), to: place("Los Angeles"), trip: Self.id(1, 2), zone: pacific)
-        trips.append(Trip(id: Self.id(1, 3), name: "Highway 1"))
-        for day in 0..<3 {
-            add(.car, Self.date(2026, 5, 23 + day, 10, zone: pacific), hours: 3, recorded: 84 * Self.mile,
-                trip: Self.id(1, 3), zone: pacific)
+        routes[journeys.last!.id] = [RoutePiece(isEstimated: false, points: Polyline.decode(file.train))]
+
+        trips.append(Trip(id: Self.id(1, 3), name: "Highway 1", coverPhoto: "example-bixby-bridge"))
+        let lines = file.highway1.map(Polyline.decode)
+        let ends = [addStop("Capitola", lines[0].first!, "CA"), addStop("Big Sur", lines[0].last!, "CA"),
+                    addStop("Morro Bay", lines[1].last!, "CA"), addStop("Gaviota", lines[2].last!, "CA")]
+        let length = lines.reduce(0) { $0 + Geo.length(of: $1) }
+        for (day, line) in lines.enumerated() {
+            add(.car, Self.date(2026, 5, 23 + day, [9, 10, 9][day], [30, 15, 50][day], zone: pacific), hours: [4.6, 5.2, 3.4][day],
+                recorded: 252 * Self.mile * Geo.length(of: line) / length, from: ends[day], to: ends[day + 1], trip: Self.id(1, 3), zone: pacific)
+            journeys[journeys.count - 1].movingTime = [1.9, 2.8, 2.2][day] * 3600
+            routes[journeys.last!.id] = [RoutePiece(isEstimated: false, points: line)]
+            // Everything on the trips has been looked at once.
+            journeys[journeys.count - 1].checkReason = day < 2 ? .distance : nil
         }
+        for i in journeys.indices where journeys[i].tripID == Self.coloradoTripID { journeys[i].checkReason = .distance }
+        let bixby = Coordinate(36.3714, -121.9017)
+        journeys[journeys.count - 3].stops = [JourneyStop(name: "Bixby Bridge", coordinate: bixby, arrivedAt: Self.date(2026, 5, 23, 11, 40, zone: pacific),
+                                                         leftAt: Self.date(2026, 5, 23, 12, 45, zone: pacific), along: Geo.distanceAlong(lines[0], to: bixby),
+                                                         photo: "example-bixby-bridge")]
     }
 
     // MARK: Flights
@@ -150,8 +210,8 @@ public struct ExampleData: Sendable {
         }
         let flights: [(year: Int, month: Int, from: String, to: String, recorded: Bool)] = [
             (2014, 10, "DEN", "JFK", true), (2015, 9, "DEN", "MEX", true), (2016, 9, "JFK", "LHR", true),
-            (2016, 9, "LHR", "FCO", true), (2017, 3, "DEN", "MIA", true), (2018, 7, "SEA", "ANC", false),
-            (2018, 7, "DEN", "SEA", true), (2019, 9, "SFO", "NRT", false), (2019, 9, "NRT", "BKK", false),
+            (2016, 9, "LHR", "FCO", true), (2017, 3, "DEN", "MIA", true), (2018, 6, "SEA", "ANC", false),
+            (2018, 6, "DEN", "SEA", true), (2019, 9, "SFO", "NRT", false), (2019, 9, "NRT", "BKK", false),
             (2022, 9, "JFK", "KEF", true), (2023, 11, "SFO", "HNL", true), (2023, 11, "DEN", "SFO", true),
         ]
         var flown: [Int: DistanceSum] = [:]
@@ -159,6 +219,7 @@ public struct ExampleData: Sendable {
             let a = byCode[f.from]!, b = byCode[f.to]!
             let meters = Geo.distance(a.coordinate, b.coordinate)
             for (leg, ends) in [(a, b), (b, a)].enumerated() {
+                if f.to == "ANC" && leg == 0 { continue } // added below with its times
                 let sum = f.recorded ? DistanceSum(recorded: meters) : DistanceSum(estimated: meters)
                 add(.plane, Self.date(f.year, f.month, 3 + index % 2 + leg * 9), hours: meters / 830_000,
                     recorded: sum.recorded, estimated: sum.estimated, from: ends.0.id, to: ends.1.id)
@@ -167,6 +228,11 @@ public struct ExampleData: Sendable {
                 flown[f.year, default: .zero] += sum
             }
         }
+        let a = byCode["SEA"]!, b = byCode["ANC"]!, meters = Geo.distance(a.coordinate, b.coordinate)
+        add(.plane, Self.date(2018, 6, 14, 9, 35, zone: "America/Los_Angeles"), hours: 11.0 / 3, recorded: 0, estimated: meters, from: a.id, to: b.id,
+            zone: "America/Los_Angeles", endZone: "America/Anchorage")
+        routes[journeys.last!.id] = [RoutePiece(isEstimated: true, points: Geo.shortestPath(a.coordinate, b.coordinate))]
+        flown[2018, default: .zero] += DistanceSum(estimated: meters)
         return flown
     }
 
@@ -193,21 +259,70 @@ public struct ExampleData: Sendable {
         }
     }
 
-    private mutating func addMilesOf2026() {
-        let done = Totals(journeys.filter { Totals.calendar($0.timeZone).component(.year, from: $0.startedAt) == 2026 })
-        let quiet: [Int: Double] = [2: 363.25, 6: 338.25]
-        let colorado = done.byModeInYear[2026]?[.car]?.total ?? 0
-        let otherCar = (5214 * Self.mile - colorado - quiet.values.reduce(0, +) * Self.mile) / 10
-        for month in 1...12 {
-            let walk = 39 * Self.mile, bike = 9.75 * Self.mile
-            let already = done.byMonth[202600 + month]?.total ?? 0
-            let car = quiet[month].map { $0 * Self.mile } ?? otherCar
-            let plane = Self.milesByMonthOf2026[month - 1] * Self.mile - walk - bike - car - already
-            let estimated = 554 / 12 * Self.mile
-            add(.walk, Self.date(2026, month, 5), hours: 13, recorded: walk)
-            add(.bike, Self.date(2026, month, 7), hours: 1, recorded: bike)
-            add(.car, Self.date(2026, month, 10), hours: 6, recorded: car - estimated, estimated: estimated)
-            if plane > Self.mile { add(.plane, Self.date(2026, month, 16), hours: 3, recorded: plane) }
+    private mutating func addMilesOf2026(_ days: [[Double]]) {
+        for row in days {
+            let day = Day(number: Day(year: 2026, month: 1, day: 1).number + Int(row[0]) - 1).start(in: Self.denver)
+            let isEstimated = row.count > 5
+            for (index, mode) in [TravelMode.car, .walk, .bike, .plane].enumerated() where row[index + 1] > 0.05 {
+                let miles = row[index + 1], meters = miles * Self.mile
+                let hours = [miles / 38, miles / 3, miles / 11, 0.6 + miles / 480][index]
+                add(mode, day.addingTimeInterval([8.2, 17.5, 16, 7][index] * 3600), hours: hours,
+                    recorded: isEstimated && index == 0 ? 0 : meters, estimated: isEstimated && index == 0 ? meters : 0)
+            }
         }
+        // The estimated car miles of the year come to 554, the rest of those days was recorded.
+        let marked = journeys.indices.filter { journeys[$0].distance.estimated > 0 && journeys[$0].day.year == 2026 }
+        let share = 554 * Self.mile / marked.reduce(0) { $0 + journeys[$1].distance.estimated }
+        for i in marked {
+            let total = journeys[i].distance.estimated
+            journeys[i].distance = DistanceSum(recorded: total * (1 - share), estimated: total * share)
+        }
+    }
+
+    // MARK: Things that need a look
+
+    private mutating func addReview(_ lines: [String: String]) {
+        func ends(_ a: (String, Coordinate), _ b: (String, Coordinate)) -> (UUID, UUID) { (addStop(a.0, a.1, "CO"), addStop(b.0, b.1, "CO")) }
+        let missing = Polyline.decode(lines["missing"]!), twice = Polyline.decode(lines["duplicate"]!), wrong = Polyline.decode(lines["check"]!)
+        var (a, b) = ends(("Union Station", missing.first!), ("Cheesman Park", missing.last!))
+        add(.unknown, Self.date(2026, 1, 14, 17, 40), hours: 0.4, recorded: 0, estimated: Geo.length(of: missing), from: a, to: b)
+        settleLast(.missingRoute, RoutePiece(isEstimated: true, points: missing))
+        (a, b) = ends(("Civic Center", twice.first!), ("Denver Zoo", twice.last!))
+        add(.car, Self.date(2026, 1, 12, 10, 5), hours: 0.24, recorded: Geo.length(of: twice), from: a, to: b)
+        settleLast(.duplicate, RoutePiece(isEstimated: false, points: twice))
+        journeys[journeys.count - 1].checkDetail = "Two phones recorded this drive at the same time."
+        (a, b) = ends(("Union Station", wrong.first!), ("City Park", wrong.last!))
+        add(.car, Self.date(2026, 1, 10, 13, 20), hours: 0.3, recorded: Geo.length(of: wrong), from: a, to: b)
+        settleLast(.distance, RoutePiece(isEstimated: false, points: wrong))
+        journeys[journeys.count - 1].originalMeters = 1116 * Self.mile
+        journeys[journeys.count - 1].checkDetail = "One location jumped to Kansas City and back, so the recorded miles are too high."
+        // One that was left out on purpose.
+        (a, b) = ends(("Denver Zoo", twice.last!), ("Civic Center", twice.first!))
+        add(.car, Self.date(2026, 1, 8, 15, 10), hours: 0.25, recorded: Geo.length(of: twice), from: a, to: b)
+        settleLast(.duplicate, RoutePiece(isEstimated: false, points: twice.reversed()))
+        journeys[journeys.count - 1].needsCheck = false
+        journeys[journeys.count - 1].leftOut = true
+    }
+
+    private mutating func settleLast(_ reason: CheckReason, _ piece: RoutePiece) {
+        journeys[journeys.count - 1].needsCheck = true
+        journeys[journeys.count - 1].checkReason = reason
+        routes[journeys.last!.id] = [piece]
+    }
+
+    // MARK: Memories
+
+    private mutating func addMemories() {
+        entries = [
+            JournalEntry(id: Self.id(5, 1), tripID: Self.id(1, 3), date: Self.date(2026, 5, 23, 11, 40, zone: "America/Los_Angeles"), timeZone: "America/Los_Angeles",
+                         title: "Bixby Bridge", text: "We pulled over before the bridge and stayed an hour. Not a cloud, and the water went from navy to green right under the cliffs. Best sandwich of the trip, eaten on the hood.",
+                         placeName: "Big Sur", coordinate: Coordinate(36.3714, -121.9017), photo: "example-bixby-bridge"),
+            JournalEntry(id: Self.id(5, 2), date: Self.date(2024, 6, 2, 8, 15), timeZone: Self.denver, title: "Dream Lake", text: "Snow on the trail in June, and nobody else at the water.",
+                         placeName: "Dream Lake, Colorado", coordinate: Coordinate(40.3096, -105.6594), photo: "example-dream-lake"),
+        ]
+        notices = [
+            Notice(id: Self.id(6, 1), kind: .recap, date: Self.date(2026, 12, 28, 9), title: "Your 2026 is ready", detail: "15,416 miles, one new state and a loop through Colorado.", about: "2026"),
+            Notice(id: Self.id(6, 2), kind: .newState, date: Self.date(2026, 6, 12, 18), title: "First visit to Oregon", detail: "State number 25, by train.", about: "OR", isRead: true),
+        ]
     }
 }
