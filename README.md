@@ -19,6 +19,21 @@ Open `Milebook.xcodeproj` in Xcode 26 and run. The plain Swift part is tested wi
 
 GitHub Actions builds the app on every push, runs the tests and keeps the pictures as a download named `shots`.
 
+## On your own iPhone
+
+1. In Xcode, open Settings, Accounts, and add your Apple ID.
+2. Choose the Milebook target, Signing & Capabilities, and pick your team. Change the bundle identifier if Xcode says it is taken.
+3. Connect the iPhone, choose it at the top and press Run. The first time, the iPhone asks you to turn on Developer Mode and to trust the certificate.
+
+## TestFlight
+
+Needs a paid Apple Developer membership.
+
+1. In App Store Connect, add a new app with the same bundle identifier. Its name has to be free in the App Store.
+2. In Xcode, choose Any iOS Device, then Product, Archive, then Distribute App, TestFlight Internal Only.
+3. In App Store Connect, open TestFlight, add yourself as an internal tester, and install the build with the TestFlight app.
+4. Before inviting people from outside: Apple reviews the first build and asks why the app uses location in the background. The answer is that it records journeys, and that recordings stay on the iPhone.
+
 ## Two rules
 
 - A distance is recorded, estimated, place only, or needs a check. Recorded and estimated are never mixed without saying so, and an estimated line is always dashed.

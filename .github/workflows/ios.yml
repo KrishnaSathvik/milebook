@@ -10,20 +10,26 @@ concurrency:
 permissions:
   contents: read
   actions: read
-# GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the same work is asked for on
-# several kinds of Mac, and asked for again a while later when none of the fast ones has begun. One is enough.
-# Put [pictures] in the commit message to only build and take pictures while working on the look,
-# and [only name|name] to take just the pictures whose names fit.
+# GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the work is asked for on two kinds
+# of Mac, and once more a while later when none has begun. One of each is enough.
+# [pictures], [tests] or [drive] in the commit message does only that. [only name|name] takes just the pictures whose names fit.
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { list: "${{ steps.list.outputs.list }}" }
+    steps:
+      - id: list
+        env: { MESSAGE: "${{ github.event.head_commit.message }}" }
+        run: |
+          what=$(grep -oE '\[(pictures|tests|drive)\]' <<< "$MESSAGE" | tr -d '[]' | sort -u || true)
+          [ -n "$what" ] || what="pictures tests drive"
+          list=$(for w in $what; do for m in macos-15 macos-26; do [ "$w $m" = "drive macos-15" ] || echo "{\"what\":\"$w\",\"mac\":\"$m\"}"; done; done | paste -sd,)
+          echo "list=[$list]" | tee -a "$GITHUB_OUTPUT"
   first:
-    strategy: { fail-fast: true, matrix: { mac: [macos-15, macos-26, macos-latest] } }
+    needs: plan
+    strategy: { fail-fast: false, matrix: { job: "${{ fromJSON(needs.plan.outputs.list) }}" } }
     uses: ./.github/workflows/mac.yml
-    with: { mac: "${{ matrix.mac }}" }
-  # Slow, but with a line of its own. Only for building and pictures.
-  intel:
-    if: contains(github.event.head_commit.message, '[pictures]')
-    uses: ./.github/workflows/mac.yml
-    with: { mac: macos-26-intel }
+    with: { mac: "${{ matrix.job.mac }}", what: "${{ matrix.job.what }}" }
   wait:
     runs-on: ubuntu-latest
     outputs: { again: "${{ steps.look.outputs.again }}" }
@@ -35,8 +41,8 @@ jobs:
           begun=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" --jq '[.jobs[]|select((.name|startswith("first")) and .status!="queued" and .conclusion!="cancelled")]|length')
           echo "again=$([ "$begun" = 0 ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
   second:
-    needs: wait
+    needs: [plan, wait]
     if: needs.wait.outputs.again == 'yes'
-    strategy: { fail-fast: true, matrix: { mac: [macos-15, macos-26, macos-latest] } }
+    strategy: { fail-fast: false, matrix: { job: "${{ fromJSON(needs.plan.outputs.list) }}" } }
     uses: ./.github/workflows/mac.yml
-    with: { mac: "${{ matrix.mac }}" }
+    with: { mac: "${{ matrix.job.mac }}", what: "${{ matrix.job.what }}" }

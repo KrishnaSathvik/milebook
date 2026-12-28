@@ -4,6 +4,8 @@ on:
   workflow_call:
     inputs:
       mac: { type: string, required: true }
+      # pictures, tests or drive
+      what: { type: string, required: true }
 permissions:
   contents: read
 jobs:
@@ -12,7 +14,6 @@ jobs:
     timeout-minutes: 100
     env:
       MESSAGE: ${{ github.event.head_commit.message }}
-      ALL: ${{ !contains(github.event.head_commit.message, '[pictures]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Libraries that were built before
@@ -29,7 +30,7 @@ jobs:
           echo "SIM=$sim" >> "$GITHUB_ENV"
           xcrun simctl boot "$sim"
       - name: Test the data and the maths
-        if: env.ALL == 'true'
+        if: inputs.what == 'tests'
         run: set -o pipefail; swift test --package-path Packages/MilebookKit 2>&1 | grep -vE '^\[|◇' | tail -90
       - name: Build
         run: |
@@ -46,20 +47,30 @@ jobs:
           path: build
           key: build-${{ inputs.mac }}-${{ github.sha }}
       - name: Pictures of every screen
+        if: inputs.what == 'pictures'
         run: |
           only=$(sed -nE 's/.*\[only ([^]]+)\].*/\1/p' <<< "$MESSAGE" | head -1)
-          scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/Milebook.app shots "$SIM" "$only"
+          app=build/Build/Products/Debug-iphonesimulator/Milebook.app
+          other=$(xcrun simctl create MilebookDark com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$(xcrun simctl list runtimes -j | jq -r '[.runtimes[]|select(.platform=="iOS" and .isAvailable)]|last.identifier')")
+          xcrun simctl bootstatus "$other" -b > /dev/null
+          LOOK=dark scripts/screenshots.sh $app shots-dark "$other" "$only" & dark=$!
+          LOOK=light scripts/screenshots.sh $app shots "$SIM" "$only"
+          wait $dark
+          mv shots-dark/*.png shots/ || true
+          xcrun simctl delete "$other"
           xcrun simctl spawn "$SIM" log show --last 10m --predicate 'process == "Milebook" AND messageType >= 16' --style compact | tail -40 > shots/log.txt || true
           cp Milebook.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved shots/
       - name: Pictures as text, for reading them from the log
+        if: inputs.what == 'pictures'
         run: |
           cd shots
           for f in *.png; do sips -s format jpeg -s formatOptions 80 "$f" --out "${f%.png}.jpg" > /dev/null; done
           tar -cf - *.jpg log.txt Package.resolved | base64 -b 3000 | sed 's/^/SHOT:/'
       - uses: actions/upload-artifact@v4
+        if: inputs.what == 'pictures'
         with: { name: "shots-${{ inputs.mac }}", path: shots }
       - name: Walk through the app as a new user
-        if: env.ALL == 'true'
+        if: inputs.what == 'tests'
         run: |
           set -o pipefail
           # Two invented years, so that the import is tested from the file to the last screen.
@@ -68,5 +79,5 @@ jobs:
           xcodebuild test-without-building -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
             -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed" | tail -60
       - name: Drive across Denver and let the app record it
-        if: env.ALL == 'true' && !cancelled()
+        if: inputs.what == 'drive'
         run: scripts/drive.sh "$SIM"

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Opens the built app in the iPhone simulator and takes a picture of each screen, light and dark.
 # Usage: scripts/screenshots.sh <path to Milebook.app> <output folder> <simulator id> [part of a name]
+# With LOOK=light or LOOK=dark only those are taken, so that two simulators can share the work.
 set -euo pipefail
 app="$1"; out="$2"; sim="$3"; only="${4:-}"; id=com.krishnasathvik.milebook
 mkdir -p "$out"
@@ -10,6 +11,7 @@ xcrun simctl status_bar "$sim" override --time 9:41 --batteryState discharging -
 shot() { # name, light or dark, seconds to wait, launch arguments
   local name="$1" look="$2" wait="$3"; shift 3
   if [[ -n "$only" && "$name" != warmup && ! "$name" =~ $only ]]; then return; fi
+  if [[ -n "${LOOK:-}" && "$name" != warmup && "$look" != "$LOOK" ]]; then return; fi
   xcrun simctl ui "$sim" appearance "$look"
   xcrun simctl terminate "$sim" $id 2>/dev/null || true
   xcrun simctl launch "$sim" $id -mbReset YES -AppleLanguages "(en-US)" -AppleLocale en_US "$@" >/dev/null
@@ -20,7 +22,7 @@ shot() { # name, light or dark, seconds to wait, launch arguments
 new=(-mbStarted YES -mbToday 2026-11-20)
 mine=("${new[@]}" -mbExample YES -mbHideExampleNote YES)
 shot warmup light 25 "${mine[@]}" -mbOpen trip
-rm "$out/warmup.png"
+rm -f "$out/warmup.png"
 # name, seconds, what to open
 plain="home 4 home
 map 8 map
