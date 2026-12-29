@@ -15,8 +15,8 @@ enum SamplePhotos {
         // With photos on, the journal has the pictures that somebody would have added to it.
         if UserDefaults.standard.string(forKey: "mbPhotos") == nil { for i in e.entries.indices { e.entries[i].photo = nil } }
         // The example has one line for each city, which would look like a stay.
-        let days = Set(e.journeys.map(\.day))
-        e.visits.removeAll { days.contains(Day($0.arrivedAt, in: $0.timeZone)) }
+        let shown = Day(year: 2026, month: 8, day: 8)
+        e.visits.removeAll { Day($0.arrivedAt, in: $0.timeZone) == shown }
         try? store?.save(source: e.source, places: e.places, visits: e.visits, trips: e.trips, journeys: e.journeys, routes: e.routes, entries: e.entries, notices: e.notices)
     }
 

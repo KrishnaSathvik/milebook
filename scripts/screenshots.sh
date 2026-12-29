@@ -85,7 +85,7 @@ for look in light dark; do
 done
 # Your own travels, first as they come and then with your photos. The same trips on both sides.
 own=("${new[@]}" -mbMine YES)
-xcrun simctl privacy "$sim" grant photos $id
+# Access to the photos is given before this script runs: see mac.yml.
 for look in light dark; do
   for side in without with; do
     if [[ $side = with ]]; then own=("${new[@]}" -mbMine YES -mbPhotos on); else own=("${new[@]}" -mbMine YES); fi

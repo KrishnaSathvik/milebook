@@ -186,6 +186,15 @@ final class FirstLaunchTests: XCTestCase {
         return app
     }
 
+    /// Only says yes, so that pictures can be taken with photos in them. mac.yml runs this one by itself.
+    func testAllowPhotos() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: "/tmp/milebook-test/allow-photos"), "Only before pictures")
+        let app = launchForPhotos()
+        find(app, "use-photos", wait: 60).tap()
+        answerPhotos("Allow Full")
+        find(app, "photo-result", wait: 60)
+    }
+
     func testLettingMilebookFindPhotos() {
         let app = launchForPhotos()
         find(app, "use-photos").tap()
@@ -230,6 +239,19 @@ final class FirstLaunchTests: XCTestCase {
         find(app, "tab-timeline").tap()
         XCTAssertTrue(app.descendants(matching: .any)["day-photo-1"].firstMatch.waitForNonExistence(timeout: 10))
         find(app, "use-photos")
+    }
+
+    /// Somebody who lets Milebook see one photo that is not from a trip.
+    func testLettingMilebookSeeOnePhoto() {
+        let app = launchForPhotos()
+        find(app, "use-photos").tap()
+        answerPhotos("Limit")
+        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo'")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        app.buttons["Done"].firstMatch.tap()
+        find(app, "photo-result", wait: 60)
+        XCTAssertTrue(app.buttons["Pick more photos for Milebook"].firstMatch.exists)
     }
 
     func testSayingNoToPhotosAndAddingOneByHand() {

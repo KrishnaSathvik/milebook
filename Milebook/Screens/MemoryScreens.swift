@@ -123,20 +123,24 @@ struct MemoriesScreen: View {
         Button { model.go(.trip(detail.trip.id, playing: false)) } label: {
             let hasPhoto = detail.trip.coverPhoto != nil
             Group {
-                if let photo = detail.trip.coverPhoto { TravelPhoto(name: photo) } else { TripMap(route: route(of: detail.trip.id), sides: 40) }
+                if let photo = detail.trip.coverPhoto { TravelPhoto(name: photo) } else {
+                    // The route sits above the name.
+                    TripMap(route: route(of: detail.trip.id), sides: 84).frame(width: width + 88, height: height + 50).offset(y: -25)
+                }
             }
-                .overlay(alignment: .bottom) {
-                    if hasPhoto { MB.Colors.photoFade.frame(height: height * 0.6) } else {
-                        LinearGradient(colors: [MB.Colors.background.opacity(0), MB.Colors.background.opacity(0.92)], startPoint: .top, endPoint: .bottom).frame(height: height * 0.5)
-                    }
+            .frame(width: width, height: height)
+            .overlay(alignment: .bottom) {
+                if hasPhoto { MB.Colors.photoFade.frame(height: height * 0.6) } else {
+                    LinearGradient(colors: [MB.Colors.background.opacity(0), MB.Colors.background.opacity(0.92)], startPoint: .top, endPoint: .bottom).frame(height: height * 0.5)
                 }
-                .overlay(alignment: .bottomLeading) {
-                    Text(detail.trip.name).mbType(.memoryCaption).foregroundStyle(hasPhoto ? MB.Colors.onPhoto : MB.Colors.textPrimary).lineLimit(1).minimumScaleFactor(0.7)
-                        .padding(.leading, shape.left > 0 ? 25 : 18).padding(.trailing, 30).padding(.bottom, isLast ? 54 : 34)
-                }
-                .frame(width: width, height: height)
-                .clipShape(shape)
-                .contentShape(shape)
+            }
+            .overlay(alignment: .bottomLeading) {
+                Text(detail.trip.name).mbType(.memoryCaption).foregroundStyle(hasPhoto ? MB.Colors.onPhoto : MB.Colors.textPrimary).lineLimit(1).minimumScaleFactor(0.7)
+                    .padding(.leading, shape.left > 0 ? 25 : 18).padding(.trailing, 30).padding(.bottom, isLast ? 54 : 34)
+            }
+            .frame(width: width, height: height)
+            .clipShape(shape)
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(detail.trip.name)

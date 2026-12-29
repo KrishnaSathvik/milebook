@@ -8,8 +8,8 @@ import Vision
 /// Puts the person's own photos on their trips and days, once they ask for it. Nothing is read before that,
 /// and a photo or an empty cover that they chose themselves is never changed.
 @MainActor @Observable final class MyPhotos {
-    /// What the iPhone allows right now.
-    private(set) var access = PhotoPlaces.status
+    /// What the iPhone allows. Only looked at for people who want this: the first look can take a moment.
+    private(set) var access = PHAuthorizationStatus.notDetermined
     private(set) var isLooking = false
     /// They turned it on a moment ago, so say what came of it.
     var justTurnedOn = false
@@ -47,8 +47,8 @@ import Vision
 
     /// When Milebook comes to the front: access may have changed in Settings, and new photos may be there.
     func check() async {
-        access = PhotoPlaces.status
         guard AppSettings.shared.usesPhotos else { return }
+        access = await Task.detached { PhotoPlaces.status }.value
         if access == .denied || access == .restricted { await clear() } else { tried = [:]; await fill() }
     }
 
