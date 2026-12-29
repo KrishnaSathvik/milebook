@@ -121,32 +121,6 @@ public final class TravelStore: Sendable {
         }
     }
 
-    /// Gives trips the photos that Milebook found for them. Returns the trips that took one: meanwhile the person may have chosen for themselves.
-    public func addFound(covers: [UUID: String]) throws -> Set<UUID> {
-        try database.write { db in
-            var taken = Set<UUID>()
-            for (id, photo) in covers {
-                guard var trip = try Trip.fetchOne(db, key: id), trip.coverChoice == .open, trip.coverPhoto == nil else { continue }
-                (trip.coverPhoto, trip.coverChoice) = (photo, .automatic)
-                try trip.update(db)
-                taken.insert(id)
-            }
-            return taken
-        }
-    }
-
-    /// Takes away the photos that Milebook found, and returns their names. The ones the person chose stay.
-    public func removeFoundCovers() throws -> [String] {
-        try database.write { db in
-            let found = try Trip.filter(Column("coverChoice") == Trip.CoverChoice.automatic.rawValue).fetchAll(db)
-            for var trip in found {
-                (trip.coverPhoto, trip.coverChoice) = (nil, .open)
-                try trip.update(db)
-            }
-            return found.compactMap { t in t.coverPhoto }
-        }
-    }
-
     public func markNoticesRead() throws { try database.write { try $0.execute(sql: "UPDATE notice SET isRead = 1") } }
 
     /// Leaves nothing behind, also not in the free pages of the file.

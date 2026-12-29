@@ -15,7 +15,6 @@ struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @State private var notificationsDenied = false
     @State private var photosDenied = false
-    @State private var asksPhotos = false
 
     var body: some View {
         @Bindable var settings = model.settings
@@ -70,9 +69,10 @@ struct SettingsScreen: View {
             Hairline()
             if !model.atlas.isExample { link("Add past travels", "", .bringHistory) }
             if !model.atlas.isExample {
-                SwitchRow(title: "Use my photos", detail: "On the trips and days when you took them", isOn: .init(get: { model.photos.isOn }, set: { on in
-                    if on { Task { photosDenied = await !model.photos.turnOn(); model.photos.justTurnedOn = false } } else if model.atlas.trips.contains(where: { $0.coverChoice == .automatic }) { asksPhotos = true } else { Task { await model.photos.turnOff() } }
+                SwitchRow(title: "Use my photos", detail: "On the days when you took them, and in Memories", isOn: .init(get: { model.photos.isOn }, set: { on in
+                    if on { Task { photosDenied = await !model.photos.turnOn(); model.photos.justTurnedOn = false } } else { model.photos.turnOff() }
                 }))
+                if model.photos.isOn && model.photos.isLimited { MorePhotosButton().padding(.bottom, 6) }
                 Hairline()
             }
             link("Added travels", model.atlas.sources.count.formatted(), .imports)
@@ -89,10 +89,6 @@ struct SettingsScreen: View {
         }
         .task { await check() }
         .photosDenied($photosDenied)
-        .confirmationDialog("Stop using your photos?", isPresented: $asksPhotos, titleVisibility: .visible) {
-            Button("Stop using them", role: .destructive) { Task { await model.photos.turnOff() } }
-            Button("Keep them", role: .cancel) {}
-        } message: { Text("The photos Milebook found leave your trips. The ones you added yourself stay, and nothing happens to the photos on your iPhone.") }
     }
 
     private func link(_ title: String, _ value: String, _ page: Page) -> some View {
@@ -160,7 +156,7 @@ struct PrivacyScreen: View {
             Hairline()
             Button { openSettings() } label: { LinkRow(title: "Location, photos and motion", value: "iPhone Settings") }.buttonStyle(RowButtonStyle())
             Hairline()
-            Text("If you use your photos in Milebook, it looks at when and where they were taken and keeps a copy of the one on each trip. Nothing in your photo library is changed.")
+            Text("If you use your photos in Milebook, it looks at when and where they were taken, so it can show them on the right day. It keeps copies only of photos you add yourself. Nothing in your photo library is changed.")
                 .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row)
             GroupTitle(text: "iPhone backup")
             Text("If you back up this iPhone to iCloud or a computer, your travels are in that backup too. The files you added are not, because they are large.")

@@ -90,17 +90,7 @@ struct HomeScreen: View {
 
     @ViewBuilder private func recent(_ detail: TripDetail) -> some View {
         let dates = tripDates(detail)
-        Group {
-            if let photo = detail.trip.coverPhoto {
-                PhotoCard(photo: photo, overline: "Recent trip", title: detail.trip.name,
-                          detail: "\(dates)   \(model.text.text(detail.distance.total))") {
-                    // Keeps the text clear of the play button, which sits on top of the card.
-                    Color.clear.frame(width: 44, height: 44)
-                }
-            } else {
-                MapCard(detail: detail, overline: "Recent trip")
-            }
-        }
+        MapCard(detail: detail, overline: "Recent trip")
         .contentShape(Rectangle())
         .onTapGesture { model.go(.trip(detail.trip.id, playing: false)) }
         .accessibilityElement(children: .combine)
@@ -108,10 +98,9 @@ struct HomeScreen: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("recent-trip")
         .overlay(alignment: .bottomTrailing) {
-            let hasPhoto = detail.trip.coverPhoto != nil
-            if hasPhoto || hasRoute(detail) {
+            if hasRoute(detail) {
                 Button { model.go(.trip(detail.trip.id, playing: true)) } label: {
-                    RoundIcon(symbol: "play.fill", size: 40, overPhoto: hasPhoto)
+                    RoundIcon(symbol: "play.fill", size: 40)
                 }
                 .buttonStyle(.plain)
                 .padding(EdgeInsets(top: 0, leading: 0, bottom: 12, trailing: 8))
@@ -185,7 +174,7 @@ struct HomeScreen: View {
     }
 }
 
-/// A trip without a photo gets its own route as its picture, never a stock photo. As big as the card with a photo.
+/// A trip on Home: its own route is its picture.
 struct MapCard: View {
     @Environment(AppModel.self) private var model
     let detail: TripDetail

@@ -83,26 +83,25 @@ for look in light dark; do
   shot "edit-journey-$look" $look 5 "${mine[@]}" -mbOpen journey -mbSheet editjourney
   shot "write-$look" $look 5 "${mine[@]}" -mbOpen memories -mbSheet write
 done
-# Your own travels, first as they come and then with your photos. The same trips on both sides.
-own=("${new[@]}" -mbMine YES)
+# Your own travels. A trip is always its map, also with access to the photos; days, Memories and the journal show the photos.
 # Access to the photos is given before this script runs: see mac.yml.
 for look in light dark; do
   for side in without with; do
     if [[ $side = with ]]; then own=("${new[@]}" -mbMine YES -mbPhotos on); else own=("${new[@]}" -mbMine YES); fi
-    while read -r name wait screen more; do shot "$name-$side-$look" $look "$wait" "${own[@]}" -mbOpen "$screen" $more; done <<< "photos-home 9 home
-photos-trips 11 trips
-photos-trip 12 trip
-photos-day 11 timeline -mbToday 2026-08-08
+    while read -r name wait screen more; do shot "$name-$side-$look" $look "$wait" "${own[@]}" -mbOpen "$screen" $more; done <<< "photos-day 11 timeline -mbToday 2026-08-08
 photos-memories 12 memories -mbToday 2026-06-02
 photos-memories-no-day 12 memories
 photos-entry 8 journal
-photos-share 9 share
-photos-edit-trip 16 trip -mbSheet edittrip
-photos-choose 14 trip -mbSheet photo
 photos-write 6 memories -mbSheet write"
   done
+  while read -r name wait screen more; do shot "$name-$look" $look "$wait" "${own[@]}" -mbOpen "$screen" $more; done <<< "photos-home 9 home
+photos-trips 11 trips
+photos-trip 12 trip
+photos-edit-trip 16 trip -mbSheet edittrip
+photos-share-without 9 share
+photos-share-with 9 share -mbPoster example-maroon-bells"
 done
-shot "photos-settings-light" light 6 "${new[@]}" -mbMine YES -mbPhotos on -mbOpen settings
+for look in light dark; do for s in settings privacy; do shot "photos-$s-$look" $look 6 "${new[@]}" -mbMine YES -mbPhotos on -mbOpen $s; done; done
 xcrun simctl ui "$sim" content_size accessibility-extra-large
 for s in trip trips; do shot "large-photos-$s-light" light 9 "${new[@]}" -mbMine YES -mbOpen $s; done
 xcrun simctl ui "$sim" content_size large

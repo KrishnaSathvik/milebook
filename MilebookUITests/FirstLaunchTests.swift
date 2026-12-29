@@ -182,10 +182,16 @@ final class FirstLaunchTests: XCTestCase {
         button.tap()
     }
 
+    /// A trip in Memories that shows a photo instead of its map.
+    private func seePhoto(_ app: XCUIApplication, of trip: String) {
+        let tile = app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == 'Photo'", "memory-\(trip)")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 60), app.debugDescription)
+    }
+
     private func launchForPhotos() -> XCUIApplication {
         let app = XCUIApplication()
         app.resetAuthorizationStatus(for: .photos)
-        app.launchArguments = ["-mbReset", "YES", "-mbStarted", "YES", "-mbMine", "YES", "-mbPhotos", "ask", "-mbToday", "2026-11-20", "-mbOpen", "trips"]
+        app.launchArguments = ["-mbReset", "YES", "-mbStarted", "YES", "-mbMine", "YES", "-mbPhotos", "ask", "-mbToday", "2026-11-20", "-mbOpen", "memories"]
         app.launch()
         return app
     }
@@ -194,43 +200,33 @@ final class FirstLaunchTests: XCTestCase {
     func testAllowPhotos() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: "/tmp/milebook-test/allow-photos"), "Only before pictures")
         let app = launchForPhotos()
-        find(app, "use-photos", wait: 60).tap()
+        find(app, "back", wait: 60)
+        reach(app, "use-photos").tap()
         answerPhotos("Allow Full")
-        find(app, "photo-result", wait: 60)
+        seePhoto(app, of: "Colorado loop")
     }
 
     func testLettingMilebookFindPhotos() {
         let app = launchForPhotos()
-        find(app, "use-photos").tap()
+        reach(app, "use-photos").tap()
         answerPhotos("Allow Full")
-        XCTAssertTrue(app.staticTexts["2 trips have a photo of yours now. Open a trip to change it."].waitForExistence(timeout: 60), app.debugDescription)
-        find(app, "close-offer").tap()
-        find(app, "trip-Colorado loop").tap()
+        seePhoto(app, of: "Colorado loop")
+        seePhoto(app, of: "Highway 1")
 
-        // The poster takes the photo along.
+        // The trip itself still shows its map, and the poster starts plain.
+        app.buttons["memory-Colorado loop"].firstMatch.tap()
+        find(app, "trip-map", wait: 20)
         find(app, "more").tap()
+        XCTAssertFalse(app.buttons["Add a photo"].firstMatch.exists)
         app.buttons["Share trip"].firstMatch.tap()
         find(app, "share-button")
-        XCTAssertTrue(app.buttons["Change the photo"].firstMatch.exists)
+        find(app, "poster-photo").tap()
+        pickPhoto(app)
+        XCTAssertTrue(app.buttons["Change"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        find(app, "poster-photo").tap()
+        app.buttons["Take the photo off"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Add a photo"].firstMatch.waitForExistence(timeout: 5))
         find(app, "back").tap()
-
-        // Another photo from the same trip, and then none.
-        find(app, "more").tap()
-        app.buttons["Change the photo"].firstMatch.tap()
-        find(app, "trip-photo-2", wait: 20)
-        find(app, "trip-photo-0").tap()
-        XCTAssertTrue(app.descendants(matching: .any)["trip-photo-0"].firstMatch.waitForNonExistence(timeout: 20))
-        find(app, "more").tap()
-        app.buttons["Change the photo"].firstMatch.tap()
-        find(app, "remove-photo").tap()
-        find(app, "add-photo")
-
-        // It doesn't come back by itself, not even when Milebook looks again.
-        XCUIDevice.shared.press(.home)
-        sleep(2)
-        app.activate()
-        sleep(5)
-        XCTAssertTrue(app.descendants(matching: .any)["add-photo"].firstMatch.exists)
 
         // The day shows its photos, and one opens.
         find(app, "day-5").tap()
@@ -242,43 +238,17 @@ final class FirstLaunchTests: XCTestCase {
         find(app, "day-photo-1", wait: 20).tap()
         find(app, "close-photo").tap()
 
-        // Off again: the photos Milebook found leave the trips.
+        // Off again: the photos are gone from the day.
         find(app, "tab-insights").tap()
         find(app, "settings").tap()
         reach(app, "switch-Use my photos").switches.firstMatch.tap()
-        app.buttons["Stop using them"].firstMatch.tap()
         find(app, "tab-timeline").tap()
         XCTAssertTrue(app.descendants(matching: .any)["day-photo-1"].firstMatch.waitForNonExistence(timeout: 10))
         find(app, "use-photos")
     }
 
-    /// Somebody who lets Milebook see one photo that is not from a trip.
-    func testLettingMilebookSeeOnePhoto() {
-        let app = launchForPhotos()
-        find(app, "use-photos").tap()
-        answerPhotos("Limit")
-        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo'")).firstMatch
-        XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
-        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        app.buttons["Done"].firstMatch.tap()
-        find(app, "photo-result", wait: 60)
-        XCTAssertTrue(app.buttons["Pick more photos for Milebook"].firstMatch.exists)
-    }
-
-    func testSayingNoToPhotosAndAddingOneByHand() {
-        let app = launchForPhotos()
-        find(app, "use-photos").tap()
-        answerPhotos("Don")
-        see(app, "Milebook may not see your photos")
-        app.buttons["Not now"].firstMatch.tap()
-        // The offer goes away for good.
-        find(app, "close-offer").tap()
-        XCTAssertTrue(app.descendants(matching: .any)["use-photos"].firstMatch.waitForNonExistence(timeout: 5))
-
-        find(app, "trip-Colorado loop").tap()
-        find(app, "add-photo").tap()
-        find(app, "choose-photo").tap()
-        // The iPhone's own page with photos, which needs no permission.
+    /// The iPhone's own page with photos, which needs no permission.
+    private func pickPhoto(_ app: XCUIApplication) {
         let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
         // A busy Mac shows the page before it takes a tap.
@@ -286,9 +256,41 @@ final class FirstLaunchTests: XCTestCase {
             photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             if photo.waitForNonExistence(timeout: 8) { break }
         }
-        XCTAssertTrue(app.descendants(matching: .any)["add-photo"].firstMatch.waitForNonExistence(timeout: 30), app.debugDescription)
+    }
+
+    /// Somebody who lets Milebook see one photo that is not from a trip.
+    func testLettingMilebookSeeOnePhoto() {
+        let app = launchForPhotos()
+        reach(app, "use-photos").tap()
+        answerPhotos("Limit")
+        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo'")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        app.buttons["Done"].firstMatch.tap()
+        for _ in 0..<4 where !app.descendants(matching: .any)["photo-result"].firstMatch.exists { app.swipeUp(velocity: .slow); sleep(3) }
+        find(app, "photo-result", wait: 60)
+        XCTAssertTrue(app.buttons["Pick more photos for Milebook"].firstMatch.exists)
+    }
+
+    func testSayingNoToPhotosAndAddingOneByHand() {
+        let app = launchForPhotos()
+        reach(app, "use-photos").tap()
+        answerPhotos("Don")
+        see(app, "Milebook can't see your photos")
+        app.buttons["Not now"].firstMatch.tap()
+        // The offer goes away for good.
+        find(app, "close-offer").tap()
+        XCTAssertTrue(app.descendants(matching: .any)["use-photos"].firstMatch.waitForNonExistence(timeout: 5))
+
+        for _ in 0..<4 where !app.buttons["more"].firstMatch.isHittable { app.swipeDown() }
         find(app, "more").tap()
-        XCTAssertTrue(app.buttons["Change the photo"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Write something down"].firstMatch.tap()
+        app.buttons["Add a photo"].firstMatch.tap()
+        pickPhoto(app)
+        XCTAssertTrue(app.buttons["Change the photo"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        find(app, "save-entry").tap()
+        XCTAssertTrue(app.buttons["save-entry"].firstMatch.waitForNonExistence(timeout: 10))
+        find(app, "memory")
     }
 }
 

@@ -27,9 +27,9 @@ import Observation
     /// They have seen the tracking screen, so it is not offered again and again.
     var wasOfferedTracking: Bool { didSet { saved.set(wasOfferedTracking, forKey: "wasOfferedTracking") } }
 
-    /// They want their own photos on their trips and days. The phone may still say no.
+    /// They want to see their own photos on their days and in Memories. The phone may still say no.
     var usesPhotos: Bool { didSet { saved.set(usesPhotos, forKey: "usesPhotos") } }
-    /// They closed the offer to use their photos. It stays in Settings and on each trip.
+    /// They closed the offer to use their photos. It stays in Settings.
     var hidesPhotoOffer: Bool { didSet { saved.set(hidesPhotoOffer, forKey: "hidesPhotoOffer") } }
 
     private init() {

@@ -5,7 +5,7 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// Photos the person added to trips and the journal. Small copies in the app's own folder: the photo library is never changed.
+/// Photos the person added to the journal. Small copies in the app's own folder: the photo library is never changed.
 enum PhotoFiles {
     private static let kept: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
@@ -133,15 +133,11 @@ enum PhotoPlaces {
         return result
     }
 
-    /// The whole photo, from iCloud when it is not on the phone.
-    static func data(_ id: String) async -> Data? {
-        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
-        let options = PHImageRequestOptions()
-        options.deliveryMode = .highQualityFormat
-        options.isNetworkAccessAllowed = true
-        return await withCheckedContinuation { done in
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in done.resume(returning: data) }
-        }
+    /// The ones that are still there and may be seen.
+    static func existing(_ ids: Set<String>) -> Set<String> {
+        var left = Set<String>()
+        if !ids.isEmpty { PHAsset.fetchAssets(withLocalIdentifiers: Array(ids), options: nil).enumerateObjects { a, _, _ in left.insert(a.localIdentifier) } }
+        return left
     }
 
     static func picture(_ id: String, points: CGFloat, fills: Bool = true) async -> UIImage? {

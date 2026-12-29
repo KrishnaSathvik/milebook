@@ -96,7 +96,7 @@ final class AppModel {
         keptRoutes = [:]
         keptProfiles = [:]
         isReady = true
-        // New trips get a photo too.
+        // New trips may have photos too.
         Task { await photos.fill() }
     }
 

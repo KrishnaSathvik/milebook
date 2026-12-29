@@ -26,7 +26,7 @@ struct MemoriesScreen: View {
     @Environment(AppModel.self) private var model
     @State private var writes: JournalEntry?
 
-    private struct Hero { var overline: String, title: String, photo: String?, page: Page, trip: UUID?, text = "" }
+    private struct Hero { var overline: String, title: String, photo: MemoryPhoto?, page: Page, trip: UUID?, text = "" }
 
     var body: some View {
         let hero = self.hero, trips = self.trips(without: hero?.trip)
@@ -52,7 +52,7 @@ struct MemoriesScreen: View {
                             if hero.photo != nil || !route.isEmpty {
                                 GeometryReader { space in
                                     Group {
-                                        if let photo = hero.photo { TravelPhoto(name: photo) } else { TripMap(route: route, sides: 70) }
+                                        if let photo = hero.photo { MemoryPicture(photo: photo) } else { TripMap(route: route, sides: 70) }
                                     }
                                     .clipShape(Slanted(top: 54, bottom: 54)).frame(width: space.size.width)
                                 }
@@ -121,9 +121,9 @@ struct MemoriesScreen: View {
 
     private func tile(_ detail: TripDetail, isLast: Bool, width: CGFloat, height: CGFloat, shape: Slanted) -> some View {
         Button { model.go(.trip(detail.trip.id, playing: false)) } label: {
-            let hasPhoto = detail.trip.coverPhoto != nil
+            let photo = self.photo(of: detail.trip), hasPhoto = photo != nil
             Group {
-                if let photo = detail.trip.coverPhoto { TravelPhoto(name: photo) } else {
+                if let photo { MemoryPicture(photo: photo) } else {
                     // The route sits above the name.
                     let sides: CGFloat = shape.left == 0 && shape.right == 0 ? 112 : 84
                     TripMap(route: route(of: detail.trip.id), sides: sides).frame(width: width + 2 * sides - 80, height: height + 50).offset(y: -25)
@@ -145,13 +145,20 @@ struct MemoriesScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(detail.trip.name)
+        .accessibilityValue(photo(of: detail.trip) == nil ? "Map" : "Photo")
         .accessibilityIdentifier("memory-\(detail.trip.name)")
     }
 
+    /// The trip's own photo, or the best one out of the library when the person lets Milebook use it.
+    private func photo(of trip: Trip?) -> MemoryPhoto? {
+        guard let trip else { return nil }
+        return trip.coverPhoto.map { .added($0) } ?? model.photos.ofTrip[trip.id].map { .library($0) }
+    }
+
     private func trips(without id: UUID?) -> [TripDetail] {
-        let others = model.atlas.trips.filter { $0.id != id }, withPhoto = others.filter { $0.coverPhoto != nil }
+        let others = model.atlas.trips.filter { $0.id != id }, withPhoto = others.filter { photo(of: $0) != nil }.prefix(12)
         // Maps only as long as there are no photos at all, and only a few.
-        let shown = withPhoto.isEmpty ? Array(others.prefix(12).filter { !route(of: $0.id).isEmpty }.prefix(4)) : withPhoto
+        let shown = withPhoto.isEmpty ? Array(others.prefix(12).filter { !route(of: $0.id).isEmpty }.prefix(4)) : Array(withPhoto)
         return shown.compactMap { model.atlas.detail($0.id) }
     }
 
@@ -164,16 +171,19 @@ struct MemoriesScreen: View {
     /// Today in another year. Otherwise the newest thing with a photo.
     private var hero: Hero? {
         let atlas = model.atlas
-        if let m = atlas.memories(on: model.today).max(by: { ($0.entry?.photo ?? $0.trip?.coverPhoto) == nil && ($1.entry?.photo ?? $1.trip?.coverPhoto) != nil }) {
+        func photo(_ m: (day: Day, entry: JournalEntry?, trip: Trip?)) -> MemoryPhoto? {
+            m.entry?.photo.map { .added($0) } ?? model.photos.ofDay[m.day].map { .library($0) } ?? (m.entry == nil ? self.photo(of: m.trip) : nil)
+        }
+        if let m = atlas.memories(on: model.today).max(by: { photo($0) == nil && photo($1) != nil }) {
             let date = "On this day, \(DateText.longDay(m.day.noon, timeZone: "GMT"))"
-            if let e = m.entry { return Hero(overline: date, title: e.placeName.isEmpty ? e.title : e.placeName, photo: e.photo ?? m.trip?.coverPhoto, page: .entry(e.id), trip: m.trip?.id, text: e.text) }
-            if let t = m.trip { return Hero(overline: date, title: t.name, photo: t.coverPhoto, page: .trip(t.id, playing: false), trip: t.id) }
+            if let e = m.entry { return Hero(overline: date, title: e.placeName.isEmpty ? e.title : e.placeName, photo: photo(m), page: .entry(e.id), trip: m.trip?.id, text: e.text) }
+            if let t = m.trip { return Hero(overline: date, title: t.name, photo: photo(m), page: .trip(t.id, playing: false), trip: t.id) }
         }
         if let e = atlas.entries.last(where: { $0.photo != nil }) {
-            return Hero(overline: DateText.longDay(e.date, timeZone: e.timeZone), title: e.placeName.isEmpty ? e.title : "\(e.title), \(e.placeName)", photo: e.photo, page: .entry(e.id), trip: nil)
+            return Hero(overline: DateText.longDay(e.date, timeZone: e.timeZone), title: e.placeName.isEmpty ? e.title : "\(e.title), \(e.placeName)", photo: e.photo.map { .added($0) }, page: .entry(e.id), trip: nil)
         }
-        if let t = atlas.trips.first(where: { $0.coverPhoto != nil }), let d = atlas.detail(t.id) {
-            return Hero(overline: tripDates(d), title: t.name, photo: t.coverPhoto, page: .trip(t.id, playing: false), trip: t.id)
+        if let t = atlas.trips.first(where: { self.photo(of: $0) != nil }), let d = atlas.detail(t.id) {
+            return Hero(overline: tripDates(d), title: t.name, photo: self.photo(of: t), page: .trip(t.id, playing: false), trip: t.id)
         }
         if let e = atlas.entries.last { return Hero(overline: DateText.longDay(e.date, timeZone: e.timeZone), title: e.placeName.isEmpty ? e.title : "\(e.title), \(e.placeName)", photo: nil, page: .entry(e.id), trip: e.tripID, text: e.text) }
         if let t = atlas.trips.first(where: { !route(of: $0.id).isEmpty }), let d = atlas.detail(t.id) {
@@ -183,6 +193,20 @@ struct MemoriesScreen: View {
     }
 
     private func write() { writes = model.newEntry(on: model.today, trip: nil) }
+}
+
+/// A photo that the person added to Milebook, or one that stays in their library.
+private enum MemoryPhoto: Hashable { case added(String), library(String) }
+
+private struct MemoryPicture: View {
+    let photo: MemoryPhoto
+
+    var body: some View {
+        switch photo {
+        case .added(let name): TravelPhoto(name: name)
+        case .library(let id): LibraryPhoto(id: id, points: 420).accessibilityHidden(true)
+        }
+    }
 }
 
 /// A trip's route on the land, where a photo would be.
@@ -273,11 +297,7 @@ struct EntryScreen: View {
                         BackButton()
                         Spacer()
                         Button { edits = true } label: {
-                            HStack(spacing: 6) { Image(systemName: "pencil").font(.system(size: 15, weight: .bold)); Text("Edit").mbType(.button, maxLines: 1) }
-                                .foregroundStyle(MB.Colors.textPrimary)
-                                .padding(.horizontal, 12).frame(minHeight: 38)
-                                .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(MB.Colors.buttonOutline, lineWidth: MB.Size.outline) }
-                                .frame(minHeight: MB.Size.touchTarget).contentShape(Rectangle())
+                            SmallButton(symbol: "pencil", title: "Edit")
                         }
                         .buttonStyle(.plain).accessibilityIdentifier("edit-entry")
                     }
@@ -503,7 +523,7 @@ struct ShareScreen: View {
     @State private var hidesDates = true
     @State private var photo: String?
     @State private var chosen: PhotosPickerItem?
-    @State private var isReady = false
+    @State private var picks = false
     @State private var picture: SharedPicture?
 
     var body: some View {
@@ -517,7 +537,7 @@ struct ShareScreen: View {
                     BackButton()
                     Text("Share trip").mbType(.sheetTitle).foregroundStyle(MB.Colors.textPrimary).lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
-                    PhotosPicker(selection: $chosen, matching: .images) { PlainIcon(symbol: "photo") }.buttonStyle(.plain).accessibilityLabel(photo == nil ? "Add a photo" : "Change the photo")
+                    photoButton
                 }
                 .padding(.horizontal, 13).padding(.top, 3)
                 GeometryReader { space in
@@ -536,12 +556,28 @@ struct ShareScreen: View {
                 }
                 .padding(.horizontal, 18)
             }
-            .onAppear { if !isReady { (isReady, photo) = (true, detail.trip.coverPhoto) } }
+            .photosPicker(isPresented: $picks, selection: $chosen, matching: .images)
+            #if DEBUG
+            .onAppear { if model.settings.isTesting, let name = UserDefaults.standard.string(forKey: "mbPoster") { photo = name } }
+            #endif
             .onChange(of: chosen) { _, item in
                 guard let item else { return }
                 Task { if let data = try? await item.loadTransferable(type: Data.self), let name = PhotoFiles.save(data) { photo = name } else { model.problem = "That photo could not be used. Choose another one." } }
             }
             .sheet(item: $picture) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
+        }
+    }
+
+    /// The poster is plain until somebody wants a photo on it.
+    @ViewBuilder private var photoButton: some View {
+        if photo == nil {
+            Button { picks = true } label: { SmallButton(symbol: "photo", title: "Add a photo") }.buttonStyle(.plain).accessibilityIdentifier("poster-photo")
+        } else {
+            Menu {
+                Button("Choose another photo", systemImage: "photo") { picks = true }
+                Button("Take the photo off", systemImage: "xmark") { (photo, chosen) = (nil, nil) }
+            } label: { SmallButton(symbol: "photo", title: "Change") }
+            .buttonStyle(.plain).accessibilityIdentifier("poster-photo")
         }
     }
 

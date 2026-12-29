@@ -54,7 +54,7 @@ struct BringHistoryScreen: View {
             if case .success(let urls) = result, !urls.isEmpty { model.importer.open(urls) }
         }
         .sheet(isPresented: $adds, onDismiss: { if !model.hasStarted, !model.atlas.isEmpty { model.offerTrackingOrOpen() } }) { AddJourneySheet() }
-        .alert("Milebook may not see your photos", isPresented: $photosDenied) {
+        .alert("Milebook can't see your photos", isPresented: $photosDenied) {
             Button("Open Settings") { openSettings() }
             Button("Not now", role: .cancel) {}
         } message: {

@@ -5,16 +5,18 @@ import Photos
 import SwiftUI
 import Vision
 
-/// Puts the person's own photos on their trips and days, once they ask for it. Nothing is read before that,
-/// and a photo or an empty cover that they chose themselves is never changed.
+/// Shows the person's own photos on their days and in Memories, once they ask for it. Nothing is read before that,
+/// and nothing is copied: the photos stay in the library.
 @MainActor @Observable final class MyPhotos {
     /// What the iPhone allows. Only looked at for people who want this: the first look can take a moment.
     private(set) var access = PHAuthorizationStatus.notDetermined
     private(set) var isLooking = false
-    /// They turned it on a moment ago, so say what came of it.
+    /// They turned it on a moment ago, so say when nothing came of it.
     var justTurnedOn = false
-    /// How many trips got a photo since then.
-    private(set) var found = 0
+    /// The best photo of each trip, for Memories. Names out of the photo library.
+    private(set) var ofTrip: [UUID: String] = [:]
+    /// The best photo of each day that comes back in Memories today.
+    private(set) var ofDay: [Day: String] = [:]
     @ObservationIgnored weak var model: AppModel?
     /// Trips that were looked at, and how many journeys they had then.
     @ObservationIgnored private var tried: [UUID: Int] = [:]
@@ -34,38 +36,38 @@ import Vision
         #if DEBUG
         await SamplePhotos.addIfAsked()
         #endif
-        (justTurnedOn, found, tried) = (true, 0, [:])
-        await fill()
+        await look()
         return true
     }
 
-    /// The photos Milebook picked go away. The ones they added themselves stay.
-    func turnOff() async {
+    func turnOff() {
         AppSettings.shared.usesPhotos = false
-        await clear()
+        clear()
     }
 
     /// When Milebook comes to the front: access may have changed in Settings, and new photos may be there.
     func check() async {
         guard AppSettings.shared.usesPhotos else { return }
         access = await Task.detached { PhotoPlaces.status }.value
-        if access == .denied || access == .restricted { await clear() } else { tried = [:]; await fill() }
-    }
-
-    /// They let Milebook see more photos.
-    func look() async {
-        (tried, found, justTurnedOn) = ([:], 0, true)
+        guard isOn else { return clear() }
+        // Photos that were deleted or are no longer shared go away, and trips without one are looked at again.
+        let ids = Set(ofTrip.values).union(ofDay.values), left = await Task.detached { PhotoPlaces.existing(ids) }.value
+        ofTrip = ofTrip.filter { left.contains($0.value) }
+        ofDay = ofDay.filter { left.contains($0.value) }
+        tried = tried.filter { ofTrip[$0.key] != nil }
         await fill()
     }
 
-    private func clear() async {
-        (justTurnedOn, tried) = (false, [:])
-        guard model?.atlas.trips.contains(where: { $0.coverChoice == .automatic }) == true else { return }
-        let names = await model?.change { try $0.removeFoundCovers() } ?? []
-        names.forEach { PhotoFiles.delete($0) }
+    /// They just let Milebook see their photos, or more of them.
+    func look() async {
+        justTurnedOn = true
+        (tried, ofTrip, ofDay) = ([:], [:], [:])
+        await fill()
     }
 
-    /// Looks for a photo for every trip that has none and where the person has not decided.
+    private func clear() { (justTurnedOn, tried, ofTrip, ofDay) = (false, [:], [:], [:]) }
+
+    /// Looks for a photo of the newest trips, and of the days that come back today.
     func fill() async {
         guard let model, isOn, !model.atlas.isExample else { return }
         guard !isLooking else { asksAgain = true; return }
@@ -74,32 +76,32 @@ import Vision
         repeat {
             asksAgain = false
             let atlas = model.atlas, home = atlas.places.values.filter { $0.isPrivate || $0.kind == .home }.map(\.coordinate)
-            let open = atlas.trips.filter { $0.coverChoice == .open && $0.coverPhoto == nil && tried[$0.id] != atlas.journeys(in: $0.id).count }
-            var covers: [UUID: String] = [:]
-            for trip in open {
-                guard isOn else { break }
-                let ids = atlas.journeys(in: trip.id).map(\.id)
-                tried[trip.id] = ids.count
-                if let name = await Self.cover(of: trip.id, ids, atlas, store: model.store, home: home) { covers[trip.id] = name }
-                if covers.count >= 6 { await keep(covers); covers = [:] }
+            var trips = ofTrip.filter { atlas.trip($0.key) != nil }, days: [Day: String] = [:]
+            for m in atlas.memories(on: model.today) where m.entry?.photo == nil {
+                guard isOn, let trip = m.trip?.id else { continue }
+                days[m.day] = await Self.best(of: trip, on: m.day, atlas, store: model.store, home: home)
             }
-            await keep(covers)
+            for trip in atlas.trips.prefix(24) where trip.coverPhoto == nil {
+                let count = atlas.journeys(in: trip.id).count
+                guard isOn, tried[trip.id] != count else { continue }
+                tried[trip.id] = count
+                trips[trip.id] = await Self.best(of: trip.id, on: nil, atlas, store: model.store, home: home)
+            }
+            // All at once, so that a page doesn't change under somebody's finger again and again.
+            if isOn { (ofTrip, ofDay) = (trips, days) }
         } while asksAgain
     }
 
-    private func keep(_ covers: [UUID: String]) async {
-        guard !covers.isEmpty, let model else { return }
-        let taken = isOn ? await model.change { try $0.addFound(covers: covers) } ?? [] : []
-        for (trip, name) in covers where !taken.contains(trip) { PhotoFiles.delete(name) }
-        found += taken.count
-    }
-
-    private nonisolated static func cover(of trip: UUID, _ journeys: [UUID], _ atlas: Atlas, store: TravelStore?, home: [Coordinate]) async -> String? {
+    private nonisolated static func best(of trip: UUID, on day: Day?, _ atlas: Atlas, store: TravelStore?, home: [Coordinate]) async -> String? {
         await Task.detached(priority: .utility) {
-            guard let detail = atlas.detail(trip, routes: (try? store?.routes(of: journeys)) ?? [:]), let span = detail.span else { return nil }
-            let best = CoverPicker.best(PhotoPlaces.photos(from: span.start, to: span.end), for: detail, home: home)
-            for p in await PhotoLook.sorted(best) { if let data = await PhotoPlaces.data(p.id), let name = PhotoFiles.save(data) { return name } }
-            return nil
+            let journeys = atlas.journeys(in: trip)
+            guard let detail = atlas.detail(trip, routes: (try? store?.routes(of: journeys.map(\.id))) ?? [:]), var span = detail.span else { return nil }
+            if let day {
+                let zone = atlas.journeys(on: day).first?.timeZone ?? journeys.first?.timeZone ?? "GMT"
+                span = (max(span.start, day.start(in: zone)), min(span.end, (day + 1).start(in: zone)))
+                guard span.start < span.end else { return nil }
+            }
+            return await PhotoLook.sorted(PhotoFinder.best(PhotoPlaces.photos(from: span.start, to: span.end), for: detail, home: home)).first?.id
         }.value
     }
 }
@@ -146,19 +148,19 @@ struct UsePhotosButton<Style: ButtonStyle>: View {
 extension View {
     /// What happens when the iPhone says no.
     func photosDenied(_ isShown: Binding<Bool>) -> some View {
-        alert("Milebook may not see your photos", isPresented: isShown) {
+        alert("Milebook can't see your photos", isPresented: isShown) {
             Button("Open Settings") { openSettings() }
             Button("Not now", role: .cancel) {}
         } message: {
-            Text("You can still add photos to your trips one at a time. To let Milebook find them for you, allow photos in Settings.")
+            Text("You can still add photos to your journal one at a time. To let Milebook find them for you, allow photos in Settings.")
         }
     }
 }
 
-/// Offers to use the person's photos, says why, and then says what came of it. Shown until they answer.
+/// Offers to use the person's photos, says why, and then says so when there are none. Shown until they answer.
 struct PhotoOffer: View {
     @Environment(AppModel.self) private var model
-    enum Place { case trips, day(isEmpty: Bool), memories }
+    enum Place { case day(isEmpty: Bool), memories }
     let place: Place
 
     var body: some View {
@@ -173,7 +175,7 @@ struct PhotoOffer: View {
                 .accessibilityIdentifier("photo-offer")
             }
         } else if photos.justTurnedOn {
-            if photos.isLooking {
+            if photos.isLooking, case .memories = place {
                 HStack(spacing: MB.Spacing.row) {
                     ProgressView()
                     Text("Looking through your photos").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
@@ -191,20 +193,19 @@ struct PhotoOffer: View {
 
     private var title: String {
         switch place {
-        case .trips: "See your own photos on your trips"
         case .day: "See your photos from each day"
         case .memories: "Bring back your photos too"
         }
     }
 
+    /// Photos speak for themselves. Only their absence needs words.
     private var result: String? {
-        let found = model.photos.found
-        if case .day(let isEmpty) = place {
-            return isEmpty ? model.photos.isLimited ? "None of the photos you picked are from this day." : "You have no photos from this day." : nil
+        switch place {
+        case .day(let isEmpty):
+            isEmpty ? model.photos.isLimited ? "None of the photos you picked are from this day." : "You have no photos from this day." : nil
+        case .memories:
+            !model.photos.ofTrip.isEmpty ? nil : model.photos.isLimited ? "None of the photos you picked are from a trip." : "Milebook found no photos from your trips. You can still add one when you write something down."
         }
-        if found == 1 { return "One trip has a photo of yours now. Open the trip to change it." }
-        if found > 1 { return "\(found) trips have a photo of yours now. Open a trip to change it." }
-        return model.photos.isLimited ? "None of the photos you picked are from a trip." : "Milebook found no photos from your trips. You can still add one to any trip."
     }
 
     private func card(@ViewBuilder _ content: () -> some View, close: @escaping () -> Void) -> some View {

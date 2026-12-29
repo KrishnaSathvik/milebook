@@ -122,36 +122,17 @@ public struct Visit: Hashable, Codable, Identifiable, Sendable {
 public struct Trip: Hashable, Codable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
+    /// A photo of the trip for Memories. Everywhere else its map stands for the trip.
     /// "example-…" is a picture in the app, anything else is a file in the app's own photo folder.
     public var coverPhoto: String?
     /// Milebook put this trip together, so it may be put together again after another import.
     public var isAutomatic: Bool
-    public var coverChoice: CoverChoice
 
-    /// Who decided about the cover photo.
-    public enum CoverChoice: String, Codable, Sendable {
-        /// Nobody yet, so Milebook may pick one when it is allowed to see the person's photos.
-        case open
-        /// Milebook picked it. It goes away again when the person no longer shares their photos.
-        case automatic
-        /// The person chose this photo, or chose to have none. Milebook leaves it alone.
-        case byHand
-    }
-
-    public init(id: UUID = UUID(), name: String, coverPhoto: String? = nil, isAutomatic: Bool = false, coverChoice: CoverChoice? = nil) {
+    public init(id: UUID = UUID(), name: String, coverPhoto: String? = nil, isAutomatic: Bool = false) {
         self.id = id
         self.name = name
         self.coverPhoto = coverPhoto
         self.isAutomatic = isAutomatic
-        self.coverChoice = coverChoice ?? (coverPhoto == nil ? .open : .byHand)
-    }
-
-    /// Backups from before Milebook could pick photos don't say who chose.
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let photo = try c.decodeIfPresent(String.self, forKey: .coverPhoto)
-        self.init(id: try c.decode(UUID.self, forKey: .id), name: try c.decode(String.self, forKey: .name), coverPhoto: photo,
-                  isAutomatic: try c.decode(Bool.self, forKey: .isAutomatic), coverChoice: try c.decodeIfPresent(CoverChoice.self, forKey: .coverChoice))
     }
 }
 

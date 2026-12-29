@@ -30,9 +30,9 @@ extension TripDetail {
 }
 
 /// Finds the photo that tells best where a trip went.
-public enum CoverPicker {
+public enum PhotoFinder {
     /// The best ones first, at most two from the same moment. Empty when no photo is sure to be from this trip:
-    /// a wrong photo is worse than none, and then the trip shows its map.
+    /// a wrong photo is worse than none, and then Memories shows the trip's map.
     public static func best(_ photos: [FoundPhoto], for trip: TripDetail, home: [Coordinate] = [], limit: Int = 8) -> [FoundPhoto] {
         guard let span = trip.span else { return [] }
         // One point about every two miles is enough to tell whether a photo was taken along the way.

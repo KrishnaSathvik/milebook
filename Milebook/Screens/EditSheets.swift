@@ -649,7 +649,7 @@ struct SplitSheet: View {
     }
 }
 
-/// Name, photo, days and journeys of a trip.
+/// Name, days and journeys of a trip.
 struct EditTripSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -657,13 +657,9 @@ struct EditTripSheet: View {
     /// Called after the trip is gone.
     let removed: () -> Void
     @State private var name = ""
-    @State private var photo: String?
     @State private var start = Date.now
     @State private var end = Date.now
     @State private var order: [Journey] = []
-    @State private var choosesPhoto = false
-    /// They chose a photo or the map here. Otherwise the trip keeps what it has, also when Milebook finds one meanwhile.
-    @State private var hasChosen = false
     @State private var adds = false
     @State private var asks = false
     @State private var isReady = false
@@ -676,7 +672,7 @@ struct EditTripSheet: View {
             SheetTop(title: "Edit trip")
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    cover.padding(.horizontal, -2)
+                    map.padding(.horizontal, -2)
                     ValueRow(name: "Name") {
                         TextField("Trip name", text: $name).multilineTextAlignment(.trailing).focused($isTyping).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary).submitLabel(.done).accessibilityIdentifier("trip-name")
                         Button { isTyping = true } label: { Image(systemName: "pencil").font(.system(size: 17)).foregroundStyle(MB.Colors.textSecondary) }.buttonStyle(.plain).accessibilityHidden(true)
@@ -708,13 +704,6 @@ struct EditTripSheet: View {
         .milebookSheet()
         .onAppear(perform: read)
         .onChange(of: model.atlas.journeys.count) { order = model.atlas.journeys(in: tripID) }
-        .sheet(isPresented: $choosesPhoto) {
-            TripPhotoSheet(tripID: tripID, photo: photo) { new in
-                // One that was chosen a moment ago and never saved.
-                if photo != model.atlas.trip(tripID)?.coverPhoto { PhotoFiles.delete(photo) }
-                (photo, hasChosen) = (new, true)
-            }
-        }
         .sheet(isPresented: $adds) { AddJourneySheet(tripID: tripID, day: model.atlas.detail(tripID)?.lastDay) }
         .confirmationDialog("Remove this trip?", isPresented: $asks, titleVisibility: .visible) {
             Button("Remove the trip", role: .destructive) { remove() }
@@ -722,21 +711,12 @@ struct EditTripSheet: View {
         } message: { Text("The journeys and their miles stay. They are just no longer grouped as a trip.") }
     }
 
-    private var cover: some View {
-        Group {
-            if let photo { TravelPhoto(name: photo) } else {
-                let lines = model.trip(tripID)?.legs.flatMap(\.route).lines() ?? []
-                RoutePicture(lines: lines, stops: [], sides: 26)
-            }
-        }
-        .frame(height: 132)
-        .clipShape(RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous))
-        .overlay(alignment: .bottomTrailing) {
-            Button { choosesPhoto = true } label: {
-                HStack(spacing: 8) { Image(systemName: "photo.fill").font(.system(size: 14)); Text(photo == nil ? "Add a photo" : "Change").mbType(.button) }
-                    .foregroundStyle(MB.Colors.stopRing).padding(.horizontal, 13).frame(height: 35).background(MB.Colors.onPhoto, in: Capsule()).frame(minHeight: 44)
-            }
-            .buttonStyle(.plain).padding(.trailing, 12).padding(.bottom, 7).accessibilityIdentifier("edit-photo")
+    @ViewBuilder private var map: some View {
+        let lines = model.trip(tripID)?.legs.flatMap(\.route).lines() ?? []
+        if !lines.isEmpty {
+            RoutePicture(lines: lines, stops: [lines.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26)
+                .frame(height: 132)
+                .clipShape(RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous))
         }
     }
 
@@ -785,7 +765,7 @@ struct EditTripSheet: View {
     private func read() {
         guard !isReady, let d = model.atlas.detail(tripID) else { return }
         isReady = true
-        (name, photo, order) = (d.trip.name, d.trip.coverPhoto, d.legs.map(\.journey))
+        (name, order) = (d.trip.name, d.legs.map(\.journey))
         // Days are picked on a clock in Greenwich, so they stay the days they are.
         (start, end) = (d.firstDay?.noon ?? .now, d.lastDay?.noon ?? .now)
     }
@@ -793,9 +773,8 @@ struct EditTripSheet: View {
     private func save() {
         guard var trip = model.atlas.trip(tripID) else { return }
         let atlas = model.atlas, old = atlas.journeys(in: tripID), first = Day(start, in: "GMT"), last = Day(end, in: "GMT")
-        let oldFirst = atlas.detail(tripID)?.firstDay, oldLast = atlas.detail(tripID)?.lastDay, oldPhoto = trip.coverPhoto
+        let oldFirst = atlas.detail(tripID)?.firstDay, oldLast = atlas.detail(tripID)?.lastDay
         trip.name = name.trimmingCharacters(in: .whitespaces)
-        if hasChosen { (trip.coverPhoto, trip.coverChoice) = (photo, .byHand) }
         var changed: [Journey] = []
         if order.map(\.id) != old.map(\.id), order.count == old.count {
             // The first journey in the list takes the first time, the second the second, and so on.
@@ -819,7 +798,6 @@ struct EditTripSheet: View {
         trip.isAutomatic = false
         let kept = trip, moved = changed
         model.perform { try $0.save(trips: [kept], journeys: moved) }
-        if hasChosen, oldPhoto != photo { PhotoFiles.delete(oldPhoto) }
         dismiss()
     }
 

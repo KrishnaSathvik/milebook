@@ -132,13 +132,12 @@ struct RoundIcon: View {
 }
 
 struct BackButton: View {
-    var overPhoto = false
     /// Over a dark map.
     var dark = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        Button { dismiss() } label: { if dark { DarkRound(symbol: "chevron.left") } else { RoundIcon(symbol: "chevron.left", overPhoto: overPhoto) } }
+        Button { dismiss() } label: { if dark { DarkRound(symbol: "chevron.left") } else { RoundIcon(symbol: "chevron.left") } }
             .buttonStyle(.plain)
             .accessibilityLabel("Back")
             .accessibilityIdentifier("back")
@@ -154,20 +153,33 @@ struct RowButtonStyle: ButtonStyle {
     }
 }
 
-/// Three dots with a menu. White over a photo, plain on a page.
+/// Three dots with a menu.
 struct MoreMenu<Content: View>: View {
-    var overPhoto = false
     /// Over a map it needs something behind it as well.
     var isRound = false
     @ViewBuilder var content: Content
 
     var body: some View {
         Menu { content } label: {
-            if overPhoto || isRound { RoundIcon(symbol: "ellipsis", overPhoto: overPhoto) } else { PlainIcon(symbol: "ellipsis") }
+            if isRound { RoundIcon(symbol: "ellipsis") } else { PlainIcon(symbol: "ellipsis") }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("More")
         .accessibilityIdentifier("more")
+    }
+}
+
+/// The drawing of a small button with a line around it: an icon and a word or two.
+struct SmallButton: View {
+    let symbol: String
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 6) { Image(systemName: symbol).font(.system(size: 15, weight: .bold)); Text(title).mbType(.button, maxLines: 1) }
+            .foregroundStyle(MB.Colors.textPrimary)
+            .padding(.horizontal, 12).frame(minHeight: 38)
+            .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(MB.Colors.buttonOutline, lineWidth: MB.Size.outline) }
+            .frame(minHeight: MB.Size.touchTarget).contentShape(Rectangle())
     }
 }
 
@@ -594,63 +606,6 @@ struct KindsSheet: View {
 }
 
 // MARK: - Photo card
-
-/// A trip as a photo with its name on it. Without a photo, use a plain row and never a stock picture.
-struct PhotoCard<Corner: View>: View {
-    let photo: String
-    let overline: String
-    let title: String
-    let detail: String
-    @ViewBuilder var corner: Corner
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 0)
-            HStack(alignment: .bottom, spacing: MB.Spacing.row) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(overline).mbType(.caption)
-                    Text(title).mbType(.cardTitle)
-                    Text(detail).mbType(.caption)
-                }
-                .shadow(color: .black.opacity(0.25), radius: 4)
-                Spacer(minLength: 0)
-                corner
-            }
-        }
-        .foregroundStyle(MB.Colors.onPhoto)
-        .padding(EdgeInsets(top: 0, leading: MB.Spacing.margin, bottom: 14, trailing: 8))
-        .frame(maxWidth: .infinity, minHeight: 254)
-        .background {
-            CoverPhoto(name: photo)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous))
-    }
-}
-
-/// A photo that fills its space, with the fade that keeps text readable.
-struct CoverPhoto: View {
-    let name: String
-    /// A soft shade at the top as well, for a clock and battery that sit on the photo.
-    var shadesTop = false
-
-    var body: some View {
-        GeometryReader { space in
-            TravelPhoto(name: name)
-                .frame(width: space.size.width, height: space.size.height)
-                .overlay(alignment: .bottom) {
-                    MB.Colors.photoFade.frame(height: space.size.height * 0.68)
-                }
-                .overlay(alignment: .top) {
-                    if shadesTop {
-                        LinearGradient(colors: [MB.Colors.photoScrim.opacity(0.5), MB.Colors.photoScrim.opacity(0)],
-                                       startPoint: .top, endPoint: .bottom)
-                            .frame(height: 120)
-                    }
-                }
-        }
-        .accessibilityHidden(true)
-    }
-}
 
 // MARK: - Page parts
 

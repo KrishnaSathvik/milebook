@@ -123,6 +123,7 @@ struct TimelineScreen: View {
         let start = day.start(in: zone), end = (day + 1).start(in: zone)
         let read = await Task.detached { PhotoPlaces.photos(from: start, to: end, limit: 200) }.value
         if !Task.isCancelled { (photos, hasRead) = (read, true) }
+        if !read.isEmpty { model.photos.justTurnedOn = false }
     }
 
     @ViewBuilder private func entries(_ day: Day) -> some View {

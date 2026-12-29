@@ -103,38 +103,6 @@ import Testing
         #expect(try store.atlas().trip(trip.id)?.name == "Ours" && store.atlas().journeys(in: trip.id).count == count)
     }
 
-    @Test func foundPhotosNeverReplaceAChoice() throws {
-        let store = try TravelStore.inMemory()
-        var e = try ExampleData()
-        for i in e.trips.indices { (e.trips[i].coverPhoto, e.trips[i].coverChoice) = (nil, .open) }
-        // One trip has a photo of the person's own, and one had its photo taken away.
-        (e.trips[1].coverPhoto, e.trips[1].coverChoice) = ("mine.jpg", .byHand)
-        e.trips[2].coverChoice = .byHand
-        try store.save(source: e.source, places: e.places, visits: e.visits, trips: e.trips, journeys: e.journeys, routes: e.routes)
-        let found = Dictionary(uniqueKeysWithValues: e.trips.map { ($0.id, "found-\($0.name).jpg") })
-        #expect(try store.addFound(covers: found) == [e.trips[0].id])
-        let atlas = try store.atlas()
-        #expect(atlas.trip(e.trips[0].id)?.coverPhoto == found[e.trips[0].id] && atlas.trip(e.trips[0].id)?.coverChoice == .automatic)
-        #expect(atlas.trip(e.trips[1].id)?.coverPhoto == "mine.jpg" && atlas.trip(e.trips[2].id)?.coverPhoto == nil)
-        #expect(try store.addFound(covers: found).isEmpty)
-        try store.regroup()
-        #expect(try store.atlas().trip(e.trips[0].id)?.coverPhoto == found[e.trips[0].id])
-        #expect(try store.removeFoundCovers() == [found[e.trips[0].id]!])
-        let after = try store.atlas()
-        #expect(after.trip(e.trips[0].id)?.coverPhoto == nil && after.trip(e.trips[0].id)?.coverChoice == .open && after.trip(e.trips[1].id)?.coverPhoto == "mine.jpg")
-    }
-
-    @Test func tripsFromTheFirstVersionKeepTheirPhotos() throws {
-        let queue = try DatabaseQueue(), mine = UUID(), plain = UUID()
-        try Schema.migrator.migrate(queue, upTo: "1")
-        try queue.write { db in
-            for (id, photo) in [(mine, "a.jpg"), (plain, nil)] { try db.execute(sql: "INSERT INTO trip (id, name, coverPhoto, isAutomatic) VALUES (?, 'T', ?, 1)", arguments: [id, photo]) }
-        }
-        _ = try TravelStore(queue)
-        let trips = try queue.read { try Trip.fetchAll($0) }
-        #expect(trips.first { $0.id == mine }?.coverChoice == .byHand && trips.first { $0.id == plain }?.coverChoice == .open)
-    }
-
     @Test func aBackupBringsEverythingBack() throws {
         let store = try TravelStore.inMemory()
         try store.loadExample()

@@ -266,7 +266,7 @@ private let mile = DistanceUnit.miles.meters
     }
 }
 
-@Suite struct CoverTests {
+@Suite struct PhotoFinderTests {
     private func colorado() throws -> (TripDetail, (Int, Int) -> Date) {
         let e = try ExampleData(), id = ExampleData.coloradoTripID, places = Dictionary(uniqueKeysWithValues: e.places.map { ($0.id, $0) })
         let legs = e.journeys.filter { $0.tripID == id }.map { TripDetail.Leg(journey: $0, from: $0.fromPlaceID.flatMap { places[$0] }, to: $0.toPlaceID.flatMap { places[$0] }, route: e.routes[$0.id] ?? []) }
@@ -279,20 +279,20 @@ private let mile = DistanceUnit.miles.meters
         let (trip, at) = try colorado()
         let wide = FoundPhoto(id: "wide", date: at(7, 18), coordinate: bells, width: 4032, height: 3024)
         let tall = FoundPhoto(id: "tall", date: at(7, 16), coordinate: bells, width: 3024, height: 4032)
-        #expect(CoverPicker.best([tall, wide], for: trip).map(\.id) == ["wide", "tall"])
+        #expect(PhotoFinder.best([tall, wide], for: trip).map(\.id) == ["wide", "tall"])
         // A favorite wins, also when it is upright.
         var loved = tall
         loved.isFavorite = true
-        #expect(CoverPicker.best([wide, loved], for: trip).first?.id == "tall")
+        #expect(PhotoFinder.best([wide, loved], for: trip).first?.id == "tall")
         // Not eight times the same view.
         let burst = (0..<20).map { FoundPhoto(id: "b\($0)", date: at(7, 18).addingTimeInterval(Double($0)), coordinate: bells, width: 4032, height: 3024) }
-        #expect(CoverPicker.best(burst + [tall], for: trip).count == 3)
+        #expect(PhotoFinder.best(burst + [tall], for: trip).count == 3)
     }
 
     @Test func noPhotoIsBetterThanAWrongOne() throws {
         let (trip, at) = try colorado()
         func photo(_ date: Date, _ c: Coordinate?, _ w: Int = 4032, _ h: Int = 3024) -> [FoundPhoto] {
-            CoverPicker.best([FoundPhoto(id: "x", date: date, coordinate: c, width: w, height: h)], for: trip, home: [Coordinate(39.7392, -104.9903)])
+            PhotoFinder.best([FoundPhoto(id: "x", date: date, coordinate: c, width: w, height: h)], for: trip, home: [Coordinate(39.7392, -104.9903)])
         }
         #expect(photo(at(7, 18), bells).count == 1)
         #expect(photo(at(7, 18), nil).isEmpty, "sent by somebody")
@@ -303,15 +303,5 @@ private let mile = DistanceUnit.miles.meters
         #expect(photo(at(7, 18), bells, 12000, 3000).isEmpty, "a panorama")
         // Between two towns, far from both, but on the road.
         #expect(photo(at(5, 10), Coordinate(40.4415, -105.7542)).count == 1)
-    }
-
-    @Test func whoChoseSurvivesABackup() throws {
-        var trip = Trip(name: "A", coverPhoto: "a.jpg")
-        #expect(trip.coverChoice == .byHand && Trip(name: "B").coverChoice == .open)
-        (trip.coverPhoto, trip.coverChoice) = (nil, .byHand)
-        #expect(try JSONDecoder().decode(Trip.self, from: JSONEncoder().encode(trip)) == trip)
-        // A backup from an older Milebook.
-        let old = try JSONDecoder().decode(Trip.self, from: Data(#"{"id":"\#(UUID())","name":"C","coverPhoto":"c.jpg","isAutomatic":true}"#.utf8))
-        #expect(old.coverChoice == .byHand && old.isAutomatic)
     }
 }

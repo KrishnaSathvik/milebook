@@ -22,7 +22,6 @@ struct TripsScreen: View {
                 Button("Add a journey") { adds = true }.buttonStyle(.main)
             } else {
                 SearchField(prompt: "Search trips", text: $search).padding(.horizontal, -2).padding(.top, -4).padding(.bottom, 16)
-                PhotoOffer(place: .trips).padding(.horizontal, -2).padding(.bottom, 16)
                 if shown.isEmpty {
                     Text("No trip goes by that name. Try a city or a state.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                 }
@@ -39,20 +38,16 @@ struct TripsScreen: View {
         .sheet(isPresented: $adds) { AddJourneySheet() }
     }
 
-    /// The trip's photo, or its route on a map until it has one.
+    /// The trip's route on a map, with its name under it.
     @ViewBuilder private func card(_ detail: TripDetail) -> some View {
         let dates = tripDates(detail), miles = model.text.text(detail.distance.total)
-        let route = detail.trip.coverPhoto == nil ? model.trip(detail.trip.id)?.legs.flatMap(\.route) ?? [] : []
-        if detail.trip.coverPhoto != nil || !route.isEmpty {
+        let route = model.trip(detail.trip.id)?.legs.flatMap(\.route) ?? []
+        if !route.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Group {
-                    if let photo = detail.trip.coverPhoto { TravelPhoto(name: photo) } else {
-                        RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26)
-                    }
-                }
-                .frame(height: 170)
-                .clipShape(RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous))
-                .padding(.horizontal, -2)
+                RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26)
+                    .frame(height: 170)
+                    .clipShape(RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous))
+                    .padding(.horizontal, -2)
                 HStack(alignment: .firstTextBaseline) {
                     Text(detail.trip.name).mbType(.tripName)
                     Spacer()
@@ -97,9 +92,8 @@ struct TripScreen: View {
     @State private var playCount = 0
     @State private var opensMap = false
     @State private var edits = false
-    @State private var choosesPhoto = false
-    /// True once the cover photo has scrolled away from behind the clock.
-    @State private var isPastCover = false
+    /// True once the map has scrolled away from behind the clock.
+    @State private var isPastMap = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -117,10 +111,9 @@ struct TripScreen: View {
                     .background {
                         GeometryReader { space in
                             let past = space.frame(in: .named("trip")).maxY < 100
-                            Color.clear.onChange(of: past, initial: true) { isPastCover = past }
+                            Color.clear.onChange(of: past, initial: true) { isPastMap = past }
                         }
                     }
-                if detail.trip.coverPhoto != nil || !hasMap(detail) { map(detail, height: 232) }
                 ForEach(detail.legs) { leg in
                     NavigationLink(value: Page.journey(leg.id)) { row(leg) }
                         .buttonStyle(RowButtonStyle())
@@ -140,14 +133,10 @@ struct TripScreen: View {
         .ignoresSafeArea(edges: .top)
         .overlay(alignment: .top) {
             topButtons(detail)
-                .background(isPastCover ? MB.Colors.background : .clear, ignoresSafeAreaEdges: .top)
+                .background(isPastMap ? MB.Colors.background : .clear, ignoresSafeAreaEdges: .top)
         }
-        .onAppear { model.hasLightStatusBar = hasPhotoBehindClock(detail) }
-        .onChange(of: hasPhotoBehindClock(detail)) { _, new in model.hasLightStatusBar = new }
-        .onDisappear { model.hasLightStatusBar = false }
         .fullScreenCover(isPresented: $opensMap) { FullMap(title: detail.trip.name, detail: detail).environment(model) }
         .sheet(isPresented: $edits) { EditTripSheet(tripID: tripID) { dismiss() } }
-        .sheet(isPresented: $choosesPhoto) { TripPhotoSheet(tripID: tripID, photo: detail.trip.coverPhoto) { model.setCover($0, of: tripID) } }
         .task {
             guard startsPlaying, playCount == 0 else { return }
             // Let the screen settle and the map load before the route starts moving.
@@ -156,19 +145,12 @@ struct TripScreen: View {
         }
     }
 
-    /// White letters for the clock only on a photo, and never for a page that lies on top of this one.
-    private func hasPhotoBehindClock(_ detail: TripDetail) -> Bool {
-        guard case .trip(let id, _) = model.path.last, id == tripID else { return false }
-        return detail.trip.coverPhoto != nil && !isPastCover && !opensMap
-    }
-
     private func topButtons(_ detail: TripDetail) -> some View {
         HStack {
-            BackButton(overPhoto: detail.trip.coverPhoto != nil)
+            BackButton()
             Spacer()
-            MoreMenu(overPhoto: detail.trip.coverPhoto != nil, isRound: true) {
+            MoreMenu(isRound: true) {
                 Button("Edit trip", systemImage: "pencil") { edits = true }
-                Button(detail.trip.coverPhoto == nil ? "Add a photo" : "Change the photo", systemImage: "photo") { choosesPhoto = true }
                 Button("Trip journal", systemImage: "book") { model.go(.journal(tripID)) }
                 Button("Play the route", systemImage: "play") { model.go(.replay(.trip(tripID))) }
                 Button("Share trip", systemImage: "square.and.arrow.up") { model.go(.share(tripID)) }
@@ -180,53 +162,23 @@ struct TripScreen: View {
 
     private func hasMap(_ detail: TripDetail) -> Bool { detail.legs.contains { !$0.route.isEmpty } }
 
-    /// The photo with the name on it. Until there is one, the map takes its place and the name goes under it.
-    @ViewBuilder private func top(_ detail: TripDetail) -> some View {
-        if detail.trip.coverPhoto != nil { cover(detail) } else {
-            VStack(alignment: .leading, spacing: 0) {
-                map(detail, height: 392, covered: UIEdgeInsets(top: 104, left: 0, bottom: 0, right: 0))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(detail.trip.name).mbType(.coverTitle).accessibilityAddTraits(.isHeader).foregroundStyle(MB.Colors.textPrimary)
-                    let facts = VStack(alignment: .leading, spacing: 1) { Text(tripDates(detail)); Text(model.text.withKind(detail.distance)) }.mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .center) { facts.fixedSize(); Spacer(minLength: MB.Spacing.row); addPhoto }
-                        VStack(alignment: .leading, spacing: 6) { facts; addPhoto }
-                    }
+    /// The map, and the name under it.
+    private func top(_ detail: TripDetail) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            map(detail, height: 392, covered: UIEdgeInsets(top: 104, left: 0, bottom: 0, right: 0))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(detail.trip.name).mbType(.coverTitle).accessibilityAddTraits(.isHeader).foregroundStyle(MB.Colors.textPrimary)
+                ViewThatFits(in: .horizontal) {
+                    HStack { Text(tripDates(detail)); Spacer(minLength: MB.Spacing.row); Text(model.text.withKind(detail.distance)) }
+                    VStack(alignment: .leading, spacing: 1) { Text(tripDates(detail)); Text(model.text.withKind(detail.distance)) }
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, hasMap(detail) ? 12 : 118)
-                .padding(.bottom, 12)
-                Hairline().padding(.horizontal, 18)
+                .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
             }
+            .padding(.horizontal, 18)
+            .padding(.top, hasMap(detail) ? 12 : 118)
+            .padding(.bottom, 12)
+            Hairline().padding(.horizontal, 18)
         }
-    }
-
-    private var addPhoto: some View {
-        Button { choosesPhoto = true } label: {
-            HStack(spacing: 7) { Image(systemName: "photo").font(.system(size: 14, weight: .semibold)); Text("Add a photo").mbType(.button, maxLines: 1) }
-                .foregroundStyle(MB.Colors.textPrimary)
-                .padding(.horizontal, 13).frame(minHeight: 38)
-                .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(MB.Colors.buttonOutline, lineWidth: MB.Size.outline) }
-                .frame(minHeight: MB.Size.touchTarget).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).fixedSize().accessibilityIdentifier("add-photo")
-    }
-
-    private func cover(_ detail: TripDetail) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(detail.trip.name).mbType(.coverTitle).accessibilityAddTraits(.isHeader)
-            ViewThatFits(in: .horizontal) {
-                HStack { Text(tripDates(detail)); Spacer(); Text(model.text.withKind(detail.distance)) }
-                VStack(alignment: .leading) { Text(tripDates(detail)); Text(model.text.withKind(detail.distance)) }
-            }
-            .mbType(.coverDetail)
-        }
-        .foregroundStyle(MB.Colors.onPhoto)
-        .padding(.horizontal, 18)
-        .padding(.top, 118)
-        .padding(.bottom, 10)
-        .frame(maxWidth: .infinity, minHeight: 262, alignment: .bottomLeading)
-        .background { if let photo = detail.trip.coverPhoto { CoverPhoto(name: photo, shadesTop: true) } }
     }
 
     @ViewBuilder private func map(_ detail: TripDetail, height: CGFloat, covered: UIEdgeInsets = .zero) -> some View {
