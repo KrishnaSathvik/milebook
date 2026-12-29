@@ -363,7 +363,8 @@ struct EntrySheet: View {
     var body: some View {
         VStack(spacing: 0) {
             SheetTop(title: isNew ? "New entry" : "Edit entry") { if entry == old { dismiss() } else { isTyping = false; asksToStop = true } }
-                .confirmationDialog(isNew ? "Discard this entry?" : "Discard your changes?", isPresented: $asksToStop, titleVisibility: .visible) {
+                .alert(isNew ? "Discard this entry?" : "Discard your changes?", isPresented: $asksToStop) {
+                    // Both answers show, which a menu of actions no longer does since iOS 26.
                     Button("Discard", role: .destructive) { dismiss() }
                     Button("Keep writing", role: .cancel) {}
                 }

@@ -227,6 +227,7 @@ struct ImportingScreen: View {
                     .onSubmit { if !password.isEmpty { job.unlock(password: password) } }
                 Spacer()
                 Button("Open backup") { job.unlock(password: password) }.buttonStyle(.main).disabled(password.isEmpty)
+                    .onChange(of: wrong, initial: true) { if wrong { password = "" } }
             case .failed(let title, let fix):
                 PageTitle(title: title, detail: fix)
                 Spacer()

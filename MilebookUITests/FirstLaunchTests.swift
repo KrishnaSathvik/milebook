@@ -394,9 +394,9 @@ final class EveryPageTests: XCTestCase {
         find(app, "activity-day").tap()
         let summary = reach(app, "day-summary").label
         XCTAssertTrue(summary.contains("96 mi"), summary)
-        find(app, "tab-insights").tap()
         find(app, "back").tap()
         find(app, "back").tap()
+        for _ in 0..<3 { app.swipeDown() }
         reach(app, "recap").tap()
         see(app, "on 291 days")
         find(app, "recap-next").tap()
@@ -480,8 +480,8 @@ final class EveryPageTests: XCTestCase {
             field.typeText("wrong")
             new.buttons["Open backup"].firstMatch.tap()
             see(new, "That password did not open the file.", wait: 30)
+            // The wrong one is gone.
             field.tap()
-            // What was typed before goes away by itself when a password field is entered again.
             field.typeText(password)
             new.buttons["Open backup"].firstMatch.tap()
         }
@@ -508,8 +508,8 @@ final class EveryPageTests: XCTestCase {
         app.buttons["Leave out of totals"].firstMatch.tap()
         see(app, "Left out of totals")
         find(app, "back").tap()
-        // 552 without the 96 miles of that drive.
-        see(app, "456 mi recorded")
+        // 552.3 without the 95.6 miles of that drive.
+        see(app, "457 mi recorded")
         find(app, "back").tap()
         reach(app, "home-review").tap()
         find(app, "filter-leftOut").tap()
