@@ -95,7 +95,7 @@ struct TrackingScreen: View {
             VStack(alignment: .leading, spacing: MB.Spacing.margin) {
                 ForEach(isPlace
                     ? ["Your iPhone asks twice. First choose Allow While Using App, then Change to Always Allow. With Always, Milebook wakes up when you leave a place, even when it is closed.",
-                       "GPS only runs while you are on the way. The rest of the time Milebook sleeps, to save battery.",
+                       "Milebook only follows you closely while you are moving. The rest of the time it sleeps, to save battery.",
                        "You can pause, correct or delete any journey, and turn tracking off at any time."]
                     : ["The motion sensor can tell walking, running, cycling and driving apart. Speed alone often can't.",
                        "Without it Milebook still records every journey, but has to guess more often how you traveled. You can correct it with one tap."], id: \.self) {

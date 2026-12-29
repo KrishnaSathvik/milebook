@@ -445,7 +445,7 @@ struct CreditsScreen: View {
         ("Mountain names, park borders and example routes", "© OpenStreetMap contributors, Overture Maps Foundation, Open Database License."),
         ("Cities", "GeoNames, Creative Commons Attribution 4.0."),
         ("Airports", "OurAirports, public domain."),
-        ("Roads, coasts, countries and states", "Natural Earth, public domain."),
+        ("Roads, coasts, lakes, countries and states", "Natural Earth, public domain."),
         ("Example photos", "Maroon Bells by Rhododendrites, CC BY-SA 4.0. Bixby Creek Bridge by David Iliff, CC BY-SA 3.0. Independence Pass by Daniel Case, CC BY-SA 3.0. All three from Wikimedia Commons, cropped and retouched. Dream Lake by the National Park Service, public domain, cropped."),
         ("Map software", "MapLibre Native, BSD 2-Clause License."),
         ("Database software", "GRDB.swift by Gwendal Roué, MIT License."),
