@@ -28,7 +28,7 @@ struct SettingsScreen: View {
                     }
                 } label: {
                     HStack(spacing: 7) {
-                        Text(unitName).mbType(.rowTitle, maxLines: 1)
+                        ViewThatFits(in: .horizontal) { Text(unitName).mbType(.rowTitle).fixedSize(); Text(settings.units == .automatic ? "Automatic" : unitName).mbType(.rowTitle, maxLines: 1) }
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
                     }
                     .foregroundStyle(MB.Colors.textPrimary).frame(minHeight: 44)
