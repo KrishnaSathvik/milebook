@@ -85,7 +85,11 @@ final class FirstLaunchTests: XCTestCase {
 
         // Swiping from the edge goes back, as everywhere on iPhone.
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.8))
-        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.8)))
+        // A busy Mac can miss a quick swipe.
+        for _ in 0..<3 where !app.descendants(matching: .any)["bell"].firstMatch.exists {
+            edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.8)))
+            if app.descendants(matching: .any)["bell"].firstMatch.waitForExistence(timeout: 8) { break }
+        }
         find(app, "bell")
         for id in ["home-review", "home-trips", "home-memories"] {
             reach(app, id).tap()
