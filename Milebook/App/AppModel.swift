@@ -144,8 +144,8 @@ final class AppModel {
 
     func perform(_ work: @escaping @Sendable (TravelStore) throws -> Void) { Task { await change(work) } }
 
-    static let byHand = Source(id: UUID(uuid: (0x4D, 0x42, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 1)), kind: .byHand, name: "Added by hand", importedAt: .now)
-    static let recordedHere = Source(id: UUID(uuid: (0x4D, 0x42, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 2)), kind: .recordedHere, name: "Recorded on this iPhone", importedAt: .now)
+    nonisolated static let byHand = Source(id: UUID(uuid: (0x4D, 0x42, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 1)), kind: .byHand, name: "Added by hand", importedAt: .now)
+    nonisolated static let recordedHere = Source(id: UUID(uuid: (0x4D, 0x42, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 2)), kind: .recordedHere, name: "Recorded on this iPhone", importedAt: .now)
 
     // MARK: Getting around
 
