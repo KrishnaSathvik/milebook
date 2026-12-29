@@ -100,7 +100,6 @@ struct TripScreen: View {
     @State private var choosesPhoto = false
     /// True once the cover photo has scrolled away from behind the clock.
     @State private var isPastCover = false
-    @State private var isShown = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -143,21 +142,24 @@ struct TripScreen: View {
             topButtons(detail)
                 .background(isPastCover ? MB.Colors.background : .clear, ignoresSafeAreaEdges: .top)
         }
-        .onAppear { (isShown, model.hasLightStatusBar) = (true, detail.trip.coverPhoto != nil && !isPastCover) }
-        .onChange(of: isPastCover) { model.hasLightStatusBar = detail.trip.coverPhoto != nil && !isPastCover }
-        .onChange(of: opensMap) { model.hasLightStatusBar = !opensMap && detail.trip.coverPhoto != nil && !isPastCover }
-        .onDisappear { (isShown, model.hasLightStatusBar) = (false, false) }
+        .onAppear { model.hasLightStatusBar = hasPhotoBehindClock(detail) }
+        .onChange(of: hasPhotoBehindClock(detail)) { _, new in model.hasLightStatusBar = new }
+        .onDisappear { model.hasLightStatusBar = false }
         .fullScreenCover(isPresented: $opensMap) { FullMap(title: detail.trip.name, detail: detail).environment(model) }
         .sheet(isPresented: $edits) { EditTripSheet(tripID: tripID) { dismiss() } }
         .sheet(isPresented: $choosesPhoto) { TripPhotoSheet(tripID: tripID, photo: detail.trip.coverPhoto) { model.setCover($0, of: tripID) } }
-        // A photo can also arrive while another page is on top of this one.
-        .onChange(of: detail.trip.coverPhoto) { if isShown { model.hasLightStatusBar = detail.trip.coverPhoto != nil && !isPastCover } }
         .task {
             guard startsPlaying, playCount == 0 else { return }
             // Let the screen settle and the map load before the route starts moving.
             try? await Task.sleep(for: .seconds(1.2))
             if !Task.isCancelled { playCount += 1 }
         }
+    }
+
+    /// White letters for the clock only on a photo, and never for a page that lies on top of this one.
+    private func hasPhotoBehindClock(_ detail: TripDetail) -> Bool {
+        guard case .trip(let id, _) = model.path.last, id == tripID else { return false }
+        return detail.trip.coverPhoto != nil && !isPastCover && !opensMap
     }
 
     private func topButtons(_ detail: TripDetail) -> some View {
