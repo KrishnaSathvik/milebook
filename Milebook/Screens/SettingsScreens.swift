@@ -28,7 +28,7 @@ struct SettingsScreen: View {
                     }
                 } label: {
                     HStack(spacing: 7) {
-                        Text(unitName).mbType(.rowTitle)
+                        Text(unitName).mbType(.rowTitle, maxLines: 1)
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
                     }
                     .foregroundStyle(MB.Colors.textPrimary).frame(minHeight: 44)
@@ -307,9 +307,9 @@ struct ExportScreen: View {
             if hasPassword && password.count < 6 { Text("Use at least 6 characters.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary) }
             GroupTitle(text: "For other apps").padding(.top, -14)
             Hairline()
-            row("Spreadsheet", "Opens in Excel, Numbers or Google Sheets", "tablecells", .csv)
-            row("Routes for hiking and sports apps", "A GPX file, which most of them can open", "point.topleft.down.to.point.bottomright.curvepath", .gpx)
-            row("Routes for map software", "A GeoJSON file, for people who draw their own maps", "map", .geoJSON)
+            row("Spreadsheet", "Opens in Excel or Google Sheets", "tablecells", .csv)
+            row("Routes for sports apps", "A GPX file, which most can open", "point.topleft.down.to.point.bottomright.curvepath", .gpx)
+            row("Routes for map software", "A GeoJSON file, for drawing maps", "map", .geoJSON)
             if model.atlas.isEmpty { Text("There is nothing to save yet.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row) } else {
                 Text("These files hold every place you have been, private places included. Send them only to people you trust.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row)
             }

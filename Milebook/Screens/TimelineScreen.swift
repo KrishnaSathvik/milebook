@@ -221,6 +221,7 @@ struct DayList: View {
         var photo: String?
         var journey: UUID?
         var needsCheck = false
+        var isEnd: Bool { if case .last = kind { true } else { false } }
         var isWide: Bool { if case .move(let m) = kind { m == .car || m == .bike } else { false } }
     }
 
@@ -231,11 +232,11 @@ struct DayList: View {
         }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(items) { item in
-                let isLast = item.id == items.last?.id
+                let isLast = item.id == items.last?.id, meetsEnd = item.id == items.dropLast().last?.id && items.last?.isEnd == true
                 Group {
                     if let j = item.journey {
-                        Button { model.go(.journey(j)) } label: { row(item, isLast) }.buttonStyle(.plain)
-                    } else { row(item, isLast) }
+                        Button { model.go(.journey(j)) } label: { row(item, isLast, meetsEnd) }.buttonStyle(.plain)
+                    } else { row(item, isLast, meetsEnd) }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(item.id)
@@ -243,13 +244,13 @@ struct DayList: View {
         }
     }
 
-    private func row(_ item: Item, _ isLast: Bool) -> some View {
+    private func row(_ item: Item, _ isLast: Bool, _ meetsEnd: Bool) -> some View {
         HStack(alignment: .top, spacing: 15) {
             mark(item)
                 .frame(width: 36)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .background(alignment: .top) {
-                    if !isLast { MB.Colors.accent.frame(width: 3.6).frame(maxHeight: .infinity).padding(.top, 30).padding(.bottom, -30) }
+                    if !isLast { MB.Colors.accent.frame(width: 3.6).frame(maxHeight: .infinity).padding(.top, 30).padding(.bottom, meetsEnd ? -7 : -30) }
                 }
             VStack(alignment: .leading, spacing: -1.8) {
                 if case .last = item.kind {

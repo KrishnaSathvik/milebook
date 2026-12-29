@@ -20,7 +20,7 @@ struct DateValue: View {
 
     private func value(_ style: Date.FormatStyle, _ symbol: String?, _ part: DatePickerComponents) -> some View {
         HStack(spacing: 9) {
-            Text(date.formatted(style)).mbType(.rowTitle, maxLines: 1).monospacedDigit()
+            Text(date.formatted(style).replacingOccurrences(of: "\u{202F}", with: "\u{00A0}")).mbType(.rowTitle, maxLines: 1).monospacedDigit()
             if let symbol { Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(MB.Colors.textSecondary) }
         }
         .foregroundStyle(MB.Colors.textPrimary)
@@ -737,13 +737,13 @@ struct EditTripSheet: View {
 
     private func row(_ j: Journey) -> some View {
         let isDragged = dragged?.id == j.id, from = model.atlas.place(j.fromPlaceID), to = model.atlas.place(j.toPlaceID)
-        return HStack(spacing: 9) {
+        return HStack(spacing: 7) {
             Grip().frame(width: 10, height: 17).padding(.trailing, 2).padding(.vertical, 12).contentShape(Rectangle().inset(by: -8))
                 .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global).onChanged { drag(j, $0.translation.height) }.onEnded { _ in drop() })
                 .accessibilityHidden(true)
             ModeIcon(mode: j.mode, width: 21).foregroundStyle(MB.Colors.textPrimary)
             if let from, let to {
-                HStack(spacing: 4) { Text(placeName(from)); Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(MB.Colors.textSecondary); Text(placeName(to)) }.mbType(.legTitle, maxLines: 1).foregroundStyle(MB.Colors.textPrimary)
+                HStack(spacing: 3) { Text(placeName(from)); Image(systemName: "arrow.right").font(.system(size: 9)).foregroundStyle(MB.Colors.textSecondary); Text(placeName(to)) }.mbType(.legTitle, maxLines: 1).foregroundStyle(MB.Colors.textPrimary)
             } else { Text(model.atlas.title(j)).mbType(.legTitle, maxLines: 1).foregroundStyle(MB.Colors.textPrimary) }
             Spacer(minLength: 4)
             Text(model.text.short(j.distance.total)).mbType(.label, maxLines: 1).foregroundStyle(MB.Colors.textSecondary).fixedSize()

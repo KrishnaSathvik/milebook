@@ -29,9 +29,9 @@ struct BringHistoryScreen: View {
                     .accessibilityHidden(true)
                 row("pin", "Google Maps Timeline", "The file you export from your phone", id: "bring-google") { model.go(.importSteps) }
                 line
-                row("point.topleft.down.to.point.bottomright.curvepath", "Routes from other apps", "Files saved from a hiking, running or map app", id: "bring-files") { picksFiles = true }
+                row("point.topleft.down.to.point.bottomright.curvepath", "Routes from other apps", "Files from hiking or running apps", id: "bring-files") { picksFiles = true }
                 line
-                row("photo", "Photos", isReadingPhotos ? "Looking for places in your photos" : "Places where your pictures were taken", id: "bring-photos") { readPhotos() }
+                row("photo", "Photos", isReadingPhotos ? "Looking for places in your photos" : "Where your pictures were taken", id: "bring-photos") { readPhotos() }
                     .disabled(isReadingPhotos)
                 line
                 row("pencil", "Add by hand", "Old trips and flights you remember", id: "bring-hand") { adds = true }
@@ -320,10 +320,7 @@ struct AtlasReadyScreen: View {
                         Hairline()
                     }
                     if atlas.totals.lifetime.estimated > 0 {
-                        VStack(alignment: .leading, spacing: 5) {
-                            RecordedEstimated(sum: atlas.totals.lifetime, text: model.text)
-                            Text("Recorded: your phone followed the way. Estimated: Milebook worked out the part that is not known.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
-                        }
+                        ExplainsKinds { RecordedEstimated(sum: atlas.totals.lifetime, text: model.text, gap: 19) }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, MB.Spacing.row)
                     }

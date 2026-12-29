@@ -352,6 +352,7 @@ struct IconRow: View {
             Spacer(minLength: 0)
             if hasChevron { Chevron() }
         }
+        .padding(.vertical, 10)
         .frame(minHeight: 66)
         .accessibilityElement(children: .combine)
     }
@@ -393,7 +394,8 @@ struct EstimatedTag: View {
 /// A short remark under or over a map: no connection, maps are off.
 struct MapNote: View {
     @Environment(AppModel.self) private var model
-    var what = "The map"
+    /// Relief is kept on the phone, so the note is only for a map with a hole in it.
+    var what: String?
 
     var body: some View {
         if let text {
@@ -406,8 +408,9 @@ struct MapNote: View {
     }
 
     private var text: String? {
+        if what == nil && !MapGaps.shared.isOpen { return nil }
         if !model.settings.loadsMaps { return "Maps from the internet are off in Settings." }
-        return model.connection.isOnline ? nil : "\(what) shows when you are online."
+        return model.connection.isOnline ? nil : "\(what ?? "The map") shows when you are online."
     }
 }
 

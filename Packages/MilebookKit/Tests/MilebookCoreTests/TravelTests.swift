@@ -94,6 +94,10 @@ private let mile = DistanceUnit.miles.meters
             #expect(abs(s.first.travelTime + s.second.travelTime - j.travelTime) < 1)
             #expect(s.first.stops.count + s.second.stops.count <= 1)
         }
+        // A cut right at the lunch stop: the wait counts for neither half.
+        let stop = j.stops[0], here = stop.along / j.distance.total
+        #expect(abs(j.travelTime(from: 0, to: here) - stop.arrivedAt.timeIntervalSince(j.startedAt)) < 1)
+        #expect(abs(j.travelTime(from: here, to: 1) - j.endedAt.timeIntervalSince(stop.leftAt)) < 1)
         let s = j.split(at: 0.5, place: place, route: route), whole = s.first.joined(with: s.second, at: nil)
         #expect(abs(whole.distance.total - j.distance.total) < 1e-6 && whole.endedAt == j.endedAt && whole.toPlaceID == j.toPlaceID)
     }

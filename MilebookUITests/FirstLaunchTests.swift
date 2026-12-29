@@ -98,7 +98,8 @@ final class FirstLaunchTests: XCTestCase {
         for (side, town) in [("choose-from", "Portland"), ("choose-to", "Seattle")] {
             find(app, side).tap()
             let field = find(app, "search-field"), found = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@", "pick-\(town)")).firstMatch
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+            // A new iPhone first explains how to slide over the keys.
+            if app.buttons["Continue"].waitForExistence(timeout: 3) { app.buttons["Continue"].tap() }
             field.typeText(town)
             // A busy Mac can lose the first letters. Then type once more.
             if !found.waitForExistence(timeout: 8) {

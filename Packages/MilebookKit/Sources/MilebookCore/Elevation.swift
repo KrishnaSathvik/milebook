@@ -168,9 +168,10 @@ extension Journey {
     }
 
     /// Time on the move between two shares of the way, without the stops.
+    /// At a stop itself the clock says when you arrived, so the wait belongs to what comes after.
     public func travelTime(from a: Double, to b: Double) -> Double {
         let whole = time(at: b).timeIntervalSince(time(at: a))
-        let waiting = stops.filter { $0.along > a * distance.total && $0.along <= b * distance.total }.reduce(0) { $0 + $1.leftAt.timeIntervalSince($1.arrivedAt) }
+        let waiting = stops.filter { $0.along >= a * distance.total && $0.along < b * distance.total }.reduce(0) { $0 + $1.leftAt.timeIntervalSince($1.arrivedAt) }
         return max(whole - waiting, 0)
     }
 

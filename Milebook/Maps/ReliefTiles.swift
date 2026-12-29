@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import MapLibre
 import MilebookCore
+import Observation
 import UniformTypeIdentifiers
 
 /// Gives the map its relief. The map asks for pictures at an address that does not exist on the internet,
@@ -114,6 +115,14 @@ enum ReliefRenderer {
     }
 }
 
+/// Whether the last square of land that was asked for could not be loaded.
+@MainActor @Observable final class MapGaps {
+    static let shared = MapGaps()
+    private(set) var isOpen = false
+
+    func set(_ open: Bool) { if isOpen != open { isOpen = open } }
+}
+
 /// Open elevation data, one square at a time. Each square is kept on the phone after the first time,
 /// so a trip you have looked at once also has its map without a connection.
 actor ElevationTiles {
@@ -146,10 +155,15 @@ actor ElevationTiles {
         let file = folder.appending(path: "\(tile.z)-\(tile.x)-\(tile.y).png")
         let task = Task.detached { [session] in
             if let saved = try? Data(contentsOf: file), let meters = Self.decode(saved) { return meters }
-            guard AppSettings.shared.loadsMaps else { throw URLError(.dataNotAllowed) }
+            guard AppSettings.shared.loadsMaps else { await MapGaps.shared.set(true); throw URLError(.dataNotAllowed) }
             // Terrain Tiles on AWS: open data, no account and no key.
             let url = URL(string: "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/\(tile.z)/\(tile.x)/\(tile.y).png")!
-            let (data, response) = try await session.data(from: url)
+            let data: Data, response: URLResponse
+            do { (data, response) = try await session.data(from: url) } catch {
+                if (error as? URLError)?.code != .cancelled { await MapGaps.shared.set(true) }
+                throw error
+            }
+            await MapGaps.shared.set(false)
             guard (response as? HTTPURLResponse)?.statusCode == 200, let meters = Self.decode(data) else {
                 throw URLError(.badServerResponse)
             }

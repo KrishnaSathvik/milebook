@@ -42,6 +42,7 @@ jobs:
           sed -n '/Build Timing Summary/,$p' build.log | head -12
           grep -E "/milebook/(Milebook|Packages).*warning:" build.log | sort -u | head -30 || true
           xcrun simctl bootstatus "$SIM" -b > /dev/null
+          xcrun simctl spawn "$SIM" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
       - name: Build it the way it goes to TestFlight, without signing
         if: inputs.what == 'release'
         run: |
@@ -66,6 +67,7 @@ jobs:
           app=build/Build/Products/Debug-iphonesimulator/Milebook.app
           other=$(xcrun simctl create MilebookDark com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$(xcrun simctl list runtimes -j | jq -r '[.runtimes[]|select(.platform=="iOS" and .isAvailable)]|last.identifier')")
           xcrun simctl bootstatus "$other" -b > /dev/null
+          xcrun simctl spawn "$other" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           LOOK=dark scripts/screenshots.sh $app shots-dark "$other" "$only" & dark=$!
           LOOK=light scripts/screenshots.sh $app shots "$SIM" "$only"
           wait $dark

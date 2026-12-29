@@ -294,6 +294,7 @@ private struct TightLabel: LabelStyle {
 /// SEA to ANC, with the arc between them.
 private struct FlightView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
     let journey: Journey
     @State private var edits = false
     @State private var splits = false
@@ -356,10 +357,12 @@ private struct FlightView: View {
     }
 
     private func pair(@ViewBuilder _ a: () -> some View, @ViewBuilder _ b: () -> some View) -> some View {
-        HStack(spacing: 0) {
+        // Very large letters need the whole width.
+        let isLarge = textSize.isAccessibilitySize, layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: MB.Spacing.row)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             a().frame(maxWidth: .infinity, alignment: .leading)
-            MB.Colors.divider.frame(width: MB.Size.hairline, height: 48)
-            b().padding(.leading, 17).frame(maxWidth: .infinity, alignment: .leading)
+            if !isLarge { MB.Colors.divider.frame(width: MB.Size.hairline, height: 48) }
+            b().padding(.leading, isLarge ? 0 : 17).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 12)
     }
