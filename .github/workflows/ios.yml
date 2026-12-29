@@ -24,7 +24,7 @@ jobs:
         run: |
           what=$(grep -oE '\[(pictures|tests|drive|release)\]' <<< "$MESSAGE" | tr -d '[]' | sort -u || true)
           [ -n "$what" ] || what="pictures tests drive release"
-          list=$(for w in $what; do for m in macos-15 macos-26; do [[ "$w $m" = "drive macos-15" || "$w $m" = "release macos-15" ]] || echo "{\"what\":\"$w\",\"mac\":\"$m\"}"; done; done | paste -sd,)
+          list=$(for w in $what; do for m in macos-15 macos-26; do [[ "$w $m" = "release macos-15" ]] || echo "{\"what\":\"$w\",\"mac\":\"$m\"}"; done; done | paste -sd,)
           echo "list=[$list]" | tee -a "$GITHUB_OUTPUT"
   first:
     needs: plan

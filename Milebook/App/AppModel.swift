@@ -166,7 +166,7 @@ final class AppModel {
         tab = .home
     }
 
-    /// After "Your atlas is ready" and after "Start fresh", once: offer tracking.
+    /// After "Your travels are ready" and after "Start fresh", once: offer tracking.
     func offerTrackingOrOpen() {
         if settings.tracks || settings.wasOfferedTracking || atlas.isExample { openAtlas() } else { go(.tracking) }
     }
