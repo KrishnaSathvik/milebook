@@ -54,7 +54,7 @@ jobs:
           plutil -p $app/Info.plist
           ls $app/PrivacyInfo.xcprivacy
           # Test switches must not be in the app people get.
-          ! strings $app/Milebook | grep -E '^mb(Reset|Open|Sheet|Fill|File|Denied)$'
+          ! strings $app/Milebook | grep -E '^mb(Reset|Open|Sheet|Fill|File|Denied|Copy)$'
       - uses: actions/cache/save@v4
         if: always() && inputs.what != 'release'
         with:
@@ -98,8 +98,9 @@ jobs:
           only=$(sed -nE 's/.*\[only ([^]]+)\].*/\1/p' <<< "$MESSAGE" | head -1)
           # Next to [pictures] those are names of pictures, not of tests.
           [[ "$MESSAGE" == *"[pictures]"* ]] && only=
+          [[ -z "$only" || "$only" == */* ]] || only=FirstLaunchTests/$only
           xcodebuild test-without-building -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
-            ${only:+-only-testing:MilebookUITests/FirstLaunchTests/$only -test-iterations 4} -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed|Typed" | tail -60 | tee walk.log
+            ${only:+-only-testing:MilebookUITests/$only -test-iterations 4} -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed|Typed" | tail -140 | tee walk.log
           # No test at all is not a pass.
           grep -q "Test Case.*passed" walk.log
       - name: Why it crashed, if it did

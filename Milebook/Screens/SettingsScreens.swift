@@ -385,6 +385,13 @@ struct ExportScreen: View {
                 } catch { return nil }
             }.value
             working = nil
+            #if DEBUG
+            // A test can't take a file out of the share sheet, so it gets a second copy.
+            if AppSettings.shared.isTesting, let made, let copy = UserDefaults.standard.string(forKey: "mbCopy") {
+                try? FileManager.default.removeItem(atPath: copy)
+                try? FileManager.default.copyItem(at: made, to: URL(filePath: copy))
+            }
+            #endif
             if let made { (lastFile, file) = (made, ExportedFile(url: made)) } else { model.problem = "The file could not be made. Free some space on your iPhone and try again." }
         }
     }

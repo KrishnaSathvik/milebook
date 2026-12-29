@@ -296,6 +296,302 @@ final class FirstLaunchTests: XCTestCase {
     }
 }
 
+/// The rest of the app, page by page: nothing leads nowhere, numbers agree, and nothing is lost by accident.
+final class EveryPageTests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    private func launch(_ extra: [String] = [], started: Bool = true) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-mbReset", "YES"] + (started ? ["-mbStarted", "YES"] : []) + extra
+        app.launch()
+        return app
+    }
+
+    private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+
+    @discardableResult
+    private func find(_ app: XCUIApplication, _ id: String, wait: TimeInterval = 10, line: UInt = #line) -> XCUIElement {
+        let element = any(app, id)
+        XCTAssertTrue(element.waitForExistence(timeout: wait), "\(id) is missing", line: line)
+        return element
+    }
+
+    /// Looks for words anywhere on the page, also inside a row that is read as one.
+    private func see(_ app: XCUIApplication, _ text: String, wait: TimeInterval = 10, line: UInt = #line) {
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: wait), "\"\(text)\" is missing", line: line)
+    }
+
+    private func reach(_ app: XCUIApplication, _ id: String, line: UInt = #line) -> XCUIElement {
+        let element = any(app, id)
+        _ = element.waitForExistence(timeout: 5)
+        for _ in 0..<10 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(element.exists, "\(id) is missing", line: line)
+        return element
+    }
+
+    /// A button on a dialog. The one that opened it may have the same name, and comes first.
+    private func answer(_ app: XCUIApplication, _ label: String, line: UInt = #line) {
+        let all = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        XCTAssertTrue(all.firstMatch.waitForExistence(timeout: 5), "\(label) is missing", line: line)
+        sleep(1)
+        all.element(boundBy: all.count - 1).tap()
+    }
+
+    // MARK: Every row and back
+
+    func testEveryRowInInsightsAndSettings() {
+        let app = launch(["-mbMine", "YES"])
+        find(app, "tab-insights").tap()
+        for (id, title) in [("insights-Passport", "Passport"), ("insights-Activity", "Activity"), ("insights-All time", "By year"), ("insights-Milestones", "Milestones")] {
+            reach(app, id).tap()
+            see(app, title)
+            find(app, "back").tap()
+        }
+        reach(app, "insights-Passport").tap()
+        for title in ["Countries", "US states", "Cities", "National parks", "Airports"] {
+            reach(app, "passport-\(title)").tap()
+            find(app, "back").tap()
+            find(app, "stamps")
+        }
+        find(app, "back").tap()
+        for _ in 0..<3 { app.swipeDown() }
+        find(app, "settings").tap()
+        for (row, title) in [("Automatic tracking", "Milebook notices when you set off"), ("Private places", "Shared pictures leave out"), ("What leaves this iPhone", "Load maps"), ("Add past travels", "Start with the travels"),
+                             ("Added travels", "Google Maps Timeline"), ("Save a copy", "Make a backup"), ("Credits", "Mountains and sea floor")] {
+            reach(app, "settings-\(row)").tap()
+            see(app, title)
+            find(app, "back").tap()
+        }
+        see(app, "Settings")
+    }
+
+    // MARK: The same number everywhere
+
+    func testTheMilesAgreeEverywhere() {
+        let app = launch(["-mbExample", "YES"])
+        see(app, "148,206 mi")
+        see(app, "552 mi")
+        reach(app, "home-trips").tap()
+        see(app, "552 mi")
+        find(app, "trip-Colorado loop").tap()
+        see(app, "552 mi recorded")
+        find(app, "back").tap()
+        find(app, "back").tap()
+        find(app, "tab-insights").tap()
+        see(app, "15,416 mi")
+        XCTAssertTrue(reach(app, "insights-All time").label.contains("148,206 mi"))
+        let travelDays = reach(app, "insights-Activity").label
+        XCTAssertTrue(travelDays.contains("291 days"), travelDays)
+        reach(app, "insights-All time").tap()
+        see(app, "148,206 mi")
+        see(app, "2026, 15416 miles")
+        find(app, "back").tap()
+        reach(app, "insights-Activity").tap()
+        // August 8 is chosen, in the middle of the latest trip.
+        let day = find(app, "activity-day").label
+        XCTAssertTrue(day.contains("96 mi"), day)
+        find(app, "activity-day").tap()
+        let summary = reach(app, "day-summary").label
+        XCTAssertTrue(summary.contains("96 mi"), summary)
+        find(app, "tab-insights").tap()
+        find(app, "back").tap()
+        find(app, "back").tap()
+        reach(app, "recap").tap()
+        see(app, "on 291 days")
+        find(app, "recap-next").tap()
+        see(app, "15,416 mi")
+        find(app, "recap-close").tap()
+    }
+
+    // MARK: Tracking, said yes and no to
+
+    private func answerLocation(_ labels: [String]) {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for label in labels {
+            let button = system.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+            if button.waitForExistence(timeout: 15) { button.tap() } else { XCTAssertNotEqual(label, labels.first, "The iPhone did not ask") }
+        }
+    }
+
+    private func upToTracking() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .location)
+        app.launchArguments = ["-mbReset", "YES"]
+        app.launch()
+        find(app, "get-started").tap()
+        find(app, "start-fresh").tap()
+        find(app, "why-location").tap()
+        find(app, "close").tap()
+        find(app, "why-motion").tap()
+        find(app, "close").tap()
+        find(app, "tracking-on").tap()
+        return app
+    }
+
+    func testSayingNoToLocation() {
+        let app = upToTracking()
+        answerLocation(["Don"])
+        see(app, "Tracking is on, but your iPhone doesn't let Milebook see where you are.", wait: 20)
+        reach(app, "turn-on").tap()
+        see(app, "Location is off for Milebook")
+        reach(app, "tracking-off").tap()
+        find(app, "tracking-on")
+        find(app, "back").tap()
+        see(app, "No travels yet")
+    }
+
+    func testSayingYesToLocation() {
+        let app = upToTracking()
+        answerLocation(["Allow While Using", "Change to Always"])
+        see(app, "Your next journey shows up here by itself.", wait: 20)
+        XCTAssertFalse(any(app, "turn-on").exists)
+    }
+
+    // MARK: A copy, and back again
+
+    private func saveAndOpenAgain(password: String?) {
+        let copy = "/tmp/milebook-test/copy.\(password == nil ? "json" : "milebook")"
+        try? FileManager.default.createDirectory(atPath: "/tmp/milebook-test", withIntermediateDirectories: true)
+        let app = launch(["-mbMine", "YES", "-mbOpen", "export", "-mbCopy", copy])
+        if let password {
+            find(app, "switch-Lock it with a password").switches.firstMatch.tap()
+            for name in ["Password", "Password again"] {
+                let field = app.secureTextFields[name].firstMatch
+                XCTAssertTrue(field.waitForExistence(timeout: 5), name)
+                field.tap()
+                field.typeText(password)
+            }
+            if app.keyboards.firstMatch.exists { app.swipeUp() }
+        }
+        reach(app, "make-backup").tap()
+        // The iPhone's own page for sending it somewhere.
+        XCTAssertTrue(app.descendants(matching: .any)["ActivityListView"].firstMatch.waitForExistence(timeout: 60), "Nothing to share")
+        app.terminate()
+
+        // As on a new iPhone.
+        let new = XCUIApplication()
+        new.launchArguments = ["-mbReset", "YES", "-mbFile", copy]
+        new.launch()
+        if let password {
+            see(new, "Locked backup", wait: 60)
+            let field = new.secureTextFields.firstMatch
+            field.tap()
+            field.typeText("wrong")
+            new.buttons["Open backup"].firstMatch.tap()
+            see(new, "That password did not open the file.", wait: 30)
+            field.tap()
+            // What was typed before goes away by itself when a password field is entered again.
+            field.typeText(password)
+            new.buttons["Open backup"].firstMatch.tap()
+        }
+        find(new, "open-atlas", wait: 120)
+        see(new, "148,206 mi")
+        find(new, "open-atlas").tap()
+        find(new, "maybe-later").tap()
+        see(new, "148,206 mi")
+        see(new, "Colorado loop")
+        reach(new, "home-trips").tap()
+        find(new, "trip-Highway 1")
+    }
+
+    func testSavingACopyAndOpeningItAgain() { saveAndOpenAgain(password: nil) }
+    func testALockedCopy() { saveAndOpenAgain(password: "bixby2026") }
+
+    // MARK: Left out, and back in
+
+    func testLeavingAJourneyOutAndCountingItAgain() {
+        let app = launch(["-mbExample", "YES", "-mbOpen", "journey"])
+        let title = "Aspen to Vail"
+        see(app, title)
+        find(app, "more").tap()
+        app.buttons["Leave out of totals"].firstMatch.tap()
+        see(app, "Left out of totals")
+        find(app, "back").tap()
+        // 552 without the 96 miles of that drive.
+        see(app, "456 mi recorded")
+        find(app, "back").tap()
+        reach(app, "home-review").tap()
+        find(app, "filter-leftOut").tap()
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'review-' AND label CONTAINS %@", title)).firstMatch.tap()
+        find(app, "use-distance").tap()
+        find(app, "back").tap()
+        see(app, "552 mi")
+    }
+
+    func testTakingATripApart() {
+        let app = launch(["-mbExample", "YES", "-mbOpen", "trip"])
+        find(app, "more").tap()
+        app.buttons["Edit trip"].firstMatch.tap()
+        let remove = app.buttons["Remove this trip, keep its journeys"].firstMatch
+        for _ in 0..<6 where !(remove.exists && remove.isHittable) { app.swipeUp(velocity: .slow) }
+        remove.tap()
+        answer(app, "Remove the trip")
+        see(app, "148,206 mi")
+        reach(app, "home-trips").tap()
+        find(app, "trip-Highway 1")
+        XCTAssertFalse(any(app, "trip-Colorado loop").exists)
+        find(app, "more").tap()
+        app.buttons["Look for trips again"].firstMatch.tap()
+        XCTAssertTrue(app.alerts.buttons["OK"].waitForExistence(timeout: 20))
+        app.alerts.buttons["OK"].tap()
+    }
+
+    // MARK: Writing, sharing, removing
+
+    func testWritingIsNotLostByAccident() {
+        let app = launch(["-mbExample", "YES", "-mbOpen", "journals"])
+        find(app, "write").tap()
+        find(app, "entry-title").tap()
+        find(app, "entry-title").typeText("Snow in May")
+        find(app, "close").tap()
+        see(app, "Discard this entry?")
+        answer(app, "Keep writing")
+        find(app, "save-entry").tap()
+        find(app, "entry-Snow in May").tap()
+        find(app, "edit-entry").tap()
+        find(app, "entry-text").tap()
+        find(app, "entry-text").typeText("Cold hands")
+        find(app, "close").tap()
+        see(app, "Discard your changes?")
+        answer(app, "Discard")
+        XCTAssertFalse(app.staticTexts["Cold hands"].waitForExistence(timeout: 2))
+        find(app, "edit-entry").tap()
+        let gone = app.buttons["Delete this entry"].firstMatch
+        for _ in 0..<4 where !(gone.exists && gone.isHittable) { app.swipeUp(velocity: .slow) }
+        gone.tap()
+        answer(app, "Delete it")
+        XCTAssertTrue(any(app, "save-entry").waitForNonExistence(timeout: 10))
+        find(app, "back").tap()
+        XCTAssertTrue(any(app, "entry-Snow in May").waitForNonExistence(timeout: 5))
+    }
+
+    func testSharingATripAndTheYear() {
+        let app = launch(["-mbExample", "YES", "-mbOpen", "share"])
+        find(app, "share-button").tap()
+        XCTAssertTrue(app.descendants(matching: .any)["ActivityListView"].firstMatch.waitForExistence(timeout: 30))
+        app.terminate()
+        let year = launch(["-mbExample", "YES", "-mbOpen", "recap", "-mbPage", "5"])
+        find(year, "recap-share", wait: 30).tap()
+        XCTAssertTrue(year.descendants(matching: .any)["ActivityListView"].firstMatch.waitForExistence(timeout: 30))
+    }
+
+    func testTakingAnImportOutAgain() {
+        let app = launch(["-mbMine", "YES", "-mbOpen", "imports"])
+        see(app, "Google Maps Timeline")
+        // The first one is the page's own.
+        app.buttons.matching(identifier: "more").firstMatch.tap()
+        app.buttons["Remove"].firstMatch.tap()
+        see(app, "To get them back, add it again.")
+        answer(app, "Remove it")
+        see(app, "Nothing yet. What you add is listed here.", wait: 30)
+        find(app, "back").tap()
+        find(app, "back").tap()
+        find(app, "tab-home").tap()
+        see(app, "No travels yet")
+    }
+}
+
 /// A drive that the simulator pretends to make. scripts/drive.sh starts the movement and this test at the same time.
 final class DriveTests: XCTestCase {
     func testAJourneyRecordsItself() throws {
