@@ -27,6 +27,11 @@ import Observation
     /// They have seen the tracking screen, so it is not offered again and again.
     var wasOfferedTracking: Bool { didSet { saved.set(wasOfferedTracking, forKey: "wasOfferedTracking") } }
 
+    /// They want their own photos on their trips and days. The phone may still say no.
+    var usesPhotos: Bool { didSet { saved.set(usesPhotos, forKey: "usesPhotos") } }
+    /// They closed the offer to use their photos. It stays in Settings and on each trip.
+    var hidesPhotoOffer: Bool { didSet { saved.set(hidesPhotoOffer, forKey: "hidesPhotoOffer") } }
+
     private init() {
         #if DEBUG
         isTesting = UserDefaults.standard.bool(forKey: "mbReset")
@@ -50,12 +55,14 @@ import Observation
         tracks = saved.bool(forKey: "tracks")
         hasStarted = saved.bool(forKey: "hasStarted")
         wasOfferedTracking = saved.bool(forKey: "wasOfferedTracking")
+        usesPhotos = saved.bool(forKey: "usesPhotos")
+        hidesPhotoOffer = saved.bool(forKey: "hidesPhotoOffer")
     }
 
     func forgetEverything() {
         (units, loadsMaps, looksUpNames, isLocked) = (.automatic, true, true, false)
         (tellsMemories, tellsRecap, tellsJourneys, tracks) = (false, true, false, false)
-        (hasStarted, wasOfferedTracking) = (false, false)
+        (hasStarted, wasOfferedTracking, usesPhotos, hidesPhotoOffer) = (false, false, false, false)
     }
 }
 

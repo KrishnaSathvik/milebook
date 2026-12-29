@@ -39,7 +39,7 @@ struct RootView: View {
         .onChange(of: phase, initial: true) { _, new in
             switch new {
             case .background: lock.close(); model.tracker.save()
-            case .active: Task { await lock.open() }; model.tracker.comeBack()
+            case .active: Task { await lock.open() }; model.tracker.comeBack(); Task { await model.photos.check() }
             default: break
             }
         }
@@ -81,6 +81,7 @@ private struct TestSheet: View {
         case "journey": AddJourneySheet()
         case "flight": AddFlightSheet()
         case "edittrip": EditTripSheet(tripID: trip) {}
+        case "photo": TripPhotoSheet(tripID: trip, photo: model.atlas.trip(trip)?.coverPhoto) { _ in }
         case "split": if legs.count > 5 { SplitSheet(journey: legs[5]) }
         case "editjourney": if legs.count > 4 { EditJourneySheet(journey: legs[4]) }
         case "write": EntrySheet(entry: model.newEntry(on: model.today, trip: nil), isNew: true)

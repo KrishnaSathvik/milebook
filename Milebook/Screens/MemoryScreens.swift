@@ -21,12 +21,12 @@ private struct Slanted: Shape {
     }
 }
 
-/// What happened on this day in other years, and the trips you have photos of.
+/// What happened on this day in other years, and the trips you have photos of. Without photos, their maps.
 struct MemoriesScreen: View {
     @Environment(AppModel.self) private var model
     @State private var writes: JournalEntry?
 
-    private struct Hero { var overline: String, title: String, photo: String?, page: Page, trip: UUID? }
+    private struct Hero { var overline: String, title: String, photo: String?, page: Page, trip: UUID?, text = "" }
 
     var body: some View {
         let hero = self.hero, trips = self.trips(without: hero?.trip)
@@ -48,12 +48,18 @@ struct MemoriesScreen: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(hero.overline).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 1)
                             Text(hero.title).mbType(.memoryPlace).foregroundStyle(MB.Colors.textPrimary).multilineTextAlignment(.leading).padding(.top, 7).padding(.bottom, 11)
-                            if let photo = hero.photo {
+                            let route = hero.photo == nil ? route(of: hero.trip) : []
+                            if hero.photo != nil || !route.isEmpty {
                                 GeometryReader { space in
-                                    TravelPhoto(name: photo).clipShape(Slanted(top: 54, bottom: 54)).frame(width: space.size.width)
+                                    Group {
+                                        if let photo = hero.photo { TravelPhoto(name: photo) } else { TripMap(route: route, sides: 70) }
+                                    }
+                                    .clipShape(Slanted(top: 54, bottom: 54)).frame(width: space.size.width)
                                 }
                                 .frame(height: 424)
                                 .padding(.horizontal, -18)
+                            } else if !hero.text.isEmpty {
+                                Text(hero.text).mbType(.journalBody).foregroundStyle(MB.Colors.textPrimary).multilineTextAlignment(.leading).lineLimit(8)
                             }
                         }
                         .padding(.horizontal, 18)
@@ -64,8 +70,9 @@ struct MemoriesScreen: View {
                     .accessibilityLabel("\(hero.overline), \(hero.title)")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier("memory")
-                    if !trips.isEmpty { pairs(trips, isUnderPhoto: hero.photo != nil) }
+                    if !trips.isEmpty { pairs(trips, isUnderPhoto: hero.photo != nil || !route(of: hero.trip).isEmpty) }
                 } else { nothing }
+                if !model.atlas.isEmpty { PhotoOffer(place: .memories).padding(.horizontal, MB.Spacing.margin).padding(.top, MB.Spacing.margin).padding(.bottom, 44) }
             }
         }
         .ignoresSafeArea(edges: .bottom)
@@ -76,7 +83,7 @@ struct MemoriesScreen: View {
     private var nothing: some View {
         VStack(alignment: .leading, spacing: MB.Spacing.row) {
             Text(model.atlas.isEmpty ? "Once you have travels, this page brings back what you did on the same day in other years."
-                 : "Add a photo to a trip or write a few lines about a day. They come back here on the same day in later years.")
+                 : "Your trips and what you write about a day come back here on the same day in later years.")
                 .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
             if model.atlas.isEmpty {
                 Button("Add past travels") { model.go(.bringHistory) }.buttonStyle(.main).padding(.top, MB.Spacing.row)
@@ -114,10 +121,17 @@ struct MemoriesScreen: View {
 
     private func tile(_ detail: TripDetail, isLast: Bool, width: CGFloat, height: CGFloat, shape: Slanted) -> some View {
         Button { model.go(.trip(detail.trip.id, playing: false)) } label: {
-            TravelPhoto(name: detail.trip.coverPhoto ?? "")
-                .overlay(alignment: .bottom) { MB.Colors.photoFade.frame(height: height * 0.6) }
+            let hasPhoto = detail.trip.coverPhoto != nil
+            Group {
+                if let photo = detail.trip.coverPhoto { TravelPhoto(name: photo) } else { TripMap(route: route(of: detail.trip.id), sides: 40) }
+            }
+                .overlay(alignment: .bottom) {
+                    if hasPhoto { MB.Colors.photoFade.frame(height: height * 0.6) } else {
+                        LinearGradient(colors: [MB.Colors.background.opacity(0), MB.Colors.background.opacity(0.92)], startPoint: .top, endPoint: .bottom).frame(height: height * 0.5)
+                    }
+                }
                 .overlay(alignment: .bottomLeading) {
-                    Text(detail.trip.name).mbType(.memoryCaption).foregroundStyle(MB.Colors.onPhoto).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(detail.trip.name).mbType(.memoryCaption).foregroundStyle(hasPhoto ? MB.Colors.onPhoto : MB.Colors.textPrimary).lineLimit(1).minimumScaleFactor(0.7)
                         .padding(.leading, shape.left > 0 ? 25 : 18).padding(.trailing, 30).padding(.bottom, isLast ? 54 : 34)
                 }
                 .frame(width: width, height: height)
@@ -130,7 +144,16 @@ struct MemoriesScreen: View {
     }
 
     private func trips(without id: UUID?) -> [TripDetail] {
-        model.atlas.trips.filter { $0.coverPhoto != nil && $0.id != id }.compactMap { model.atlas.detail($0.id) }
+        let others = model.atlas.trips.filter { $0.id != id }, withPhoto = others.filter { $0.coverPhoto != nil }
+        // Maps only as long as there are no photos at all, and only a few.
+        let shown = withPhoto.isEmpty ? Array(others.prefix(12).filter { !route(of: $0.id).isEmpty }.prefix(4)) : withPhoto
+        return shown.compactMap { model.atlas.detail($0.id) }
+    }
+
+    private func route(of trip: UUID?) -> [RoutePiece] {
+        guard let trip else { return [] }
+        let ids = model.atlas.journeys(in: trip).map(\.id), routes = model.routes(ids)
+        return ids.flatMap { routes[$0] ?? [] }
     }
 
     /// Today in another year. Otherwise the newest thing with a photo.
@@ -138,7 +161,7 @@ struct MemoriesScreen: View {
         let atlas = model.atlas
         if let m = atlas.memories(on: model.today).max(by: { ($0.entry?.photo ?? $0.trip?.coverPhoto) == nil && ($1.entry?.photo ?? $1.trip?.coverPhoto) != nil }) {
             let date = "On this day, \(DateText.longDay(m.day.noon, timeZone: "GMT"))"
-            if let e = m.entry { return Hero(overline: date, title: e.placeName.isEmpty ? e.title : e.placeName, photo: e.photo ?? m.trip?.coverPhoto, page: .entry(e.id), trip: m.trip?.id) }
+            if let e = m.entry { return Hero(overline: date, title: e.placeName.isEmpty ? e.title : e.placeName, photo: e.photo ?? m.trip?.coverPhoto, page: .entry(e.id), trip: m.trip?.id, text: e.text) }
             if let t = m.trip { return Hero(overline: date, title: t.name, photo: t.coverPhoto, page: .trip(t.id, playing: false), trip: t.id) }
         }
         if let e = atlas.entries.last(where: { $0.photo != nil }) {
@@ -147,11 +170,22 @@ struct MemoriesScreen: View {
         if let t = atlas.trips.first(where: { $0.coverPhoto != nil }), let d = atlas.detail(t.id) {
             return Hero(overline: tripDates(d), title: t.name, photo: t.coverPhoto, page: .trip(t.id, playing: false), trip: t.id)
         }
-        if let e = atlas.entries.last { return Hero(overline: DateText.longDay(e.date, timeZone: e.timeZone), title: e.title, photo: nil, page: .entry(e.id), trip: nil) }
+        if let e = atlas.entries.last { return Hero(overline: DateText.longDay(e.date, timeZone: e.timeZone), title: e.title, photo: nil, page: .entry(e.id), trip: e.tripID, text: e.text) }
+        if let t = atlas.trips.first(where: { !route(of: $0.id).isEmpty }), let d = atlas.detail(t.id) {
+            return Hero(overline: tripDates(d), title: t.name, photo: nil, page: .trip(t.id, playing: false), trip: t.id)
+        }
         return nil
     }
 
     private func write() { writes = model.newEntry(on: model.today, trip: nil) }
+}
+
+/// A trip's route on the land, where a photo would be.
+private struct TripMap: View {
+    let route: [RoutePiece]
+    let sides: CGFloat
+
+    var body: some View { RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: sides) }
 }
 
 extension AppModel {
@@ -367,15 +401,18 @@ struct EntrySheet: View {
 
     private var photo: some View {
         PhotosPicker(selection: $chosen, matching: .images) {
-            Group {
-                if let name = entry.photo { TravelPhoto(name: name) } else {
-                    MB.Colors.fill.overlay { Label("Add a photo", systemImage: "photo").mbType(.button).foregroundStyle(MB.Colors.accentText) }
-                }
-            }
-            .frame(height: entry.photo == nil ? 110 : 200)
-            .clipShape(RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous))
-            .overlay(alignment: .bottomTrailing) {
-                if entry.photo != nil { Text("Change").mbType(.button).foregroundStyle(MB.Colors.stopRing).padding(.horizontal, 13).frame(height: 35).background(MB.Colors.onPhoto, in: Capsule()).padding(12) }
+            if let name = entry.photo {
+                TravelPhoto(name: name)
+                    .frame(height: 200)
+                    .clipShape(RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous))
+                    .overlay(alignment: .bottomTrailing) {
+                        Text("Change").mbType(.button).foregroundStyle(MB.Colors.stopRing).padding(.horizontal, 13).frame(height: 35).background(MB.Colors.onPhoto, in: Capsule()).padding(12)
+                    }
+            } else {
+                HStack(spacing: 8) { Image(systemName: "photo").font(.system(size: 15, weight: .semibold)); Text("Add a photo").mbType(.button, maxLines: 1) }
+                    .foregroundStyle(MB.Colors.textPrimary).frame(maxWidth: .infinity, minHeight: MB.Size.buttonHeight)
+                    .overlay { RoundedRectangle(cornerRadius: MB.Radius.button, style: .continuous).strokeBorder(MB.Colors.buttonOutline, lineWidth: MB.Size.outline) }
+                    .contentShape(Rectangle())
             }
         }
         .buttonStyle(.plain)
@@ -475,7 +512,7 @@ struct ShareScreen: View {
                     BackButton()
                     Text("Share trip").mbType(.sheetTitle).foregroundStyle(MB.Colors.textPrimary).lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
-                    PhotosPicker(selection: $chosen, matching: .images) { PlainIcon(symbol: "photo") }.buttonStyle(.plain).accessibilityLabel("Change the photo")
+                    PhotosPicker(selection: $chosen, matching: .images) { PlainIcon(symbol: "photo") }.buttonStyle(.plain).accessibilityLabel(photo == nil ? "Add a photo" : "Change the photo")
                 }
                 .padding(.horizontal, 13).padding(.top, 3)
                 GeometryReader { space in

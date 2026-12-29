@@ -31,6 +31,7 @@ final class AppModel {
     let settings = AppSettings.shared
     let importer = ImportJob()
     let tracker = Tracker()
+    let photos = MyPhotos()
     let connection = Connection()
     var text: DistanceText { Units.text }
     var hasStarted: Bool { settings.hasStarted }
@@ -60,14 +61,25 @@ final class AppModel {
             problem = "Your travels could not be opened. Close Milebook and open it again."
         }
         if testing && arguments.bool(forKey: "mbExample") { try? store?.loadExample() }
+        #if DEBUG
+        if testing && arguments.bool(forKey: "mbMine") { SamplePhotos.loadTravels(into: store) }
+        #endif
         importer.model = self
         tracker.model = self
+        photos.model = self
         Task {
             await reload()
+            #if DEBUG
+            if testing && arguments.string(forKey: "mbPhotos") == "on" { _ = await photos.turnOn(); photos.justTurnedOn = false }
+            #endif
             if testing {
                 open(arguments.string(forKey: "mbOpen") ?? "")
                 testSheet = arguments.string(forKey: "mbSheet")
                 if let file = arguments.string(forKey: "mbFile") { importer.open([URL(filePath: file)]) }
+            }
+            await photos.check()
+            if !testing, !atlas.isEmpty {
+                PhotoFiles.tidy(keep: Set((atlas.trips.map(\.coverPhoto) + atlas.entries.map(\.photo) + atlas.journeys.flatMap { $0.stops.map(\.photo) }).compactMap { $0 }))
             }
             await StreetTiles.refresh()
             tracker.wakeUp()
@@ -84,6 +96,8 @@ final class AppModel {
         keptRoutes = [:]
         keptProfiles = [:]
         isReady = true
+        // New trips get a photo too.
+        Task { await photos.fill() }
     }
 
     /// The lines of a few journeys. Quick enough to ask for while a screen is drawn.

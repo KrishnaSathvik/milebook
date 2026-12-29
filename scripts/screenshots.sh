@@ -83,6 +83,29 @@ for look in light dark; do
   shot "edit-journey-$look" $look 5 "${mine[@]}" -mbOpen journey -mbSheet editjourney
   shot "write-$look" $look 5 "${mine[@]}" -mbOpen memories -mbSheet write
 done
+# Your own travels, first as they come and then with your photos. The same trips on both sides.
+own=("${new[@]}" -mbMine YES)
+xcrun simctl privacy "$sim" grant photos $id
+for look in light dark; do
+  for side in without with; do
+    if [[ $side = with ]]; then own=("${new[@]}" -mbMine YES -mbPhotos on); else own=("${new[@]}" -mbMine YES); fi
+    while read -r name wait screen more; do shot "$name-$side-$look" $look "$wait" "${own[@]}" -mbOpen "$screen" $more; done <<< "photos-home 9 home
+photos-trips 11 trips
+photos-trip 12 trip
+photos-day 11 timeline -mbToday 2026-08-08
+photos-memories 12 memories -mbToday 2026-06-02
+photos-memories-no-day 12 memories
+photos-entry 8 journal
+photos-share 9 share
+photos-edit-trip 9 trip -mbSheet edittrip
+photos-choose 9 trip -mbSheet photo
+photos-write 6 memories -mbSheet write"
+  done
+done
+shot "photos-settings-light" light 6 "${new[@]}" -mbMine YES -mbPhotos on -mbOpen settings
+xcrun simctl ui "$sim" content_size accessibility-extra-large
+for s in trip trips; do shot "large-photos-$s-light" light 9 "${new[@]}" -mbMine YES -mbOpen $s; done
+xcrun simctl ui "$sim" content_size large
 # Nothing there yet, no permission, no connection.
 for s in map timeline insights trips passport memories journals review imports notifications private export; do shot "empty-$s-light" light 4 "${new[@]}" -mbOpen $s; done
 shot "home-example-light" light 4 "${new[@]}" -mbExample YES

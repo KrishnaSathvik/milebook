@@ -42,6 +42,17 @@ enum PhotoFiles {
         try? FileManager.default.removeItem(at: Folder.photos.appending(path: name))
     }
 
+    /// Copies that nothing uses any more, such as a photo that was chosen and then not saved. New ones are left for a day.
+    static func tidy(keep: Set<String>) {
+        Task.detached(priority: .background) {
+            let files = (try? FileManager.default.contentsOfDirectory(at: Folder.photos, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            for f in files where !keep.contains(f.lastPathComponent) {
+                guard let made = try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, made < .now.addingTimeInterval(-86_400) else { continue }
+                try? FileManager.default.removeItem(at: f)
+            }
+        }
+    }
+
     static func all(_ names: Set<String>) -> [String: Data] {
         var result: [String: Data] = [:]
         for n in names where !n.hasPrefix("example-") { result[n] = try? Data(contentsOf: Folder.photos.appending(path: n)) }
@@ -71,7 +82,7 @@ struct TravelPhoto: View {
     }
 }
 
-/// Reads where and when photos were taken. The pictures themselves are not opened.
+/// The person's own photo library: only read, never changed, and only after they said yes.
 enum PhotoPlaces {
     static var status: PHAuthorizationStatus { PHPhotoLibrary.authorizationStatus(for: .readWrite) }
 
@@ -106,30 +117,41 @@ enum PhotoPlaces {
         }.value
     }
 
-    /// Photos of one day, for the timeline. Only asked for when access was given before.
-    static func names(from start: Date, to end: Date) async -> [(id: String, date: Date)] {
+    /// Photos of a day or a trip, in order. Screenshots are left out.
+    static func photos(from start: Date, to end: Date, limit: Int = 2000) -> [FoundPhoto] {
         guard status == .authorized || status == .limited else { return [] }
-        return await Task.detached {
-            let options = PHFetchOptions()
-            options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@ AND mediaType = %d", start as NSDate, end as NSDate, PHAssetMediaType.image.rawValue)
-            options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
-            var result: [(String, Date)] = []
-            PHAsset.fetchAssets(with: options).enumerateObjects { a, _, stop in
-                if !a.mediaSubtypes.contains(.photoScreenshot), let d = a.creationDate { result.append((a.localIdentifier, d)) }
-                if result.count >= 60 { stop.pointee = true }
-            }
-            return result.map { (id: $0.0, date: $0.1) }
-        }.value
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@ AND mediaType = %d", start as NSDate, end as NSDate, PHAssetMediaType.image.rawValue)
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        options.fetchLimit = limit
+        var result: [FoundPhoto] = []
+        PHAsset.fetchAssets(with: options).enumerateObjects { a, _, _ in
+            guard !a.mediaSubtypes.contains(.photoScreenshot), let date = a.creationDate else { return }
+            result.append(FoundPhoto(id: a.localIdentifier, date: date, coordinate: a.location.map { Coordinate($0.coordinate.latitude, $0.coordinate.longitude) },
+                                     width: a.pixelWidth, height: a.pixelHeight, isFavorite: a.isFavorite))
+        }
+        return result
     }
 
-    static func picture(_ id: String, points: CGFloat) async -> UIImage? {
+    /// The whole photo, from iCloud when it is not on the phone.
+    static func data(_ id: String) async -> Data? {
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
+        let options = PHImageRequestOptions()
+        options.deliveryMode = .highQualityFormat
+        options.isNetworkAccessAllowed = true
+        return await withCheckedContinuation { done in
+            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in done.resume(returning: data) }
+        }
+    }
+
+    static func picture(_ id: String, points: CGFloat, fills: Bool = true) async -> UIImage? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
         let options = PHImageRequestOptions()
         options.deliveryMode = .highQualityFormat
         options.isNetworkAccessAllowed = true
         let scale = await UIScreen.main.scale
         return await withCheckedContinuation { done in
-            PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: points * scale, height: points * scale), contentMode: .aspectFill, options: options) { image, _ in done.resume(returning: image) }
+            PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: points * scale, height: points * scale), contentMode: fills ? .aspectFill : .aspectFit, options: options) { image, _ in done.resume(returning: image) }
         }
     }
 }

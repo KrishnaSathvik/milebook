@@ -22,6 +22,7 @@ struct TripsScreen: View {
                 Button("Add a journey") { adds = true }.buttonStyle(.main)
             } else {
                 SearchField(prompt: "Search trips", text: $search).padding(.horizontal, -2).padding(.top, -4).padding(.bottom, 16)
+                PhotoOffer(place: .trips).padding(.horizontal, -2).padding(.bottom, 16)
                 if shown.isEmpty {
                     Text("No trip goes by that name. Try a city or a state.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                 }
@@ -30,7 +31,7 @@ struct TripsScreen: View {
                         NavigationLink(value: Page.trip(trip.id, playing: false)) { card(detail) }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("trip-\(trip.name)")
-                        if trip.id != shown.last?.id { Hairline().padding(.vertical, trip.coverPhoto == nil ? 13 : 12) }
+                        if trip.id != shown.last?.id { Hairline().padding(.vertical, 12) }
                     }
                 }
             }
@@ -38,13 +39,20 @@ struct TripsScreen: View {
         .sheet(isPresented: $adds) { AddJourneySheet() }
     }
 
+    /// The trip's photo, or its route on a map until it has one.
     @ViewBuilder private func card(_ detail: TripDetail) -> some View {
         let dates = tripDates(detail), miles = model.text.text(detail.distance.total)
-        if let photo = detail.trip.coverPhoto {
+        let route = detail.trip.coverPhoto == nil ? model.trip(detail.trip.id)?.legs.flatMap(\.route) ?? [] : []
+        if detail.trip.coverPhoto != nil || !route.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                TravelPhoto(name: photo).frame(height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous))
-                    .padding(.horizontal, -2)
+                Group {
+                    if let photo = detail.trip.coverPhoto { TravelPhoto(name: photo) } else {
+                        RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26)
+                    }
+                }
+                .frame(height: 170)
+                .clipShape(RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous))
+                .padding(.horizontal, -2)
                 HStack(alignment: .firstTextBaseline) {
                     Text(detail.trip.name).mbType(.tripName)
                     Spacer()
@@ -56,10 +64,10 @@ struct TripsScreen: View {
             }
             .accessibilityElement(children: .combine)
         } else {
+            // Nobody knows the way this trip went, so there is no map either.
             HStack(spacing: 15) {
                 Image(systemName: mainMode(detail).symbol).font(.system(size: 25)).foregroundStyle(MB.Colors.textPrimary)
-                    .frame(width: 64, height: 52)
-                    .background(MB.Colors.fill, in: RoundedRectangle(cornerRadius: MB.Radius.tag, style: .continuous))
+                    .frame(width: MB.Size.rowIcon, height: 52)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(detail.trip.name).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
                     HStack {
@@ -89,6 +97,7 @@ struct TripScreen: View {
     @State private var playCount = 0
     @State private var opensMap = false
     @State private var edits = false
+    @State private var choosesPhoto = false
     /// True once the cover photo has scrolled away from behind the clock.
     @State private var isPastCover = false
     @Environment(\.dynamicTypeSize) private var textSize
@@ -104,14 +113,14 @@ struct TripScreen: View {
     private func content(_ detail: TripDetail) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                cover(detail)
+                top(detail)
                     .background {
                         GeometryReader { space in
                             let past = space.frame(in: .named("trip")).maxY < 100
                             Color.clear.onChange(of: past, initial: true) { isPastCover = past }
                         }
                     }
-                map(detail)
+                if detail.trip.coverPhoto != nil || !hasMap(detail) { map(detail, height: 232) }
                 ForEach(detail.legs) { leg in
                     NavigationLink(value: Page.journey(leg.id)) { row(leg) }
                         .buttonStyle(RowButtonStyle())
@@ -139,6 +148,8 @@ struct TripScreen: View {
         .onDisappear { model.hasLightStatusBar = false }
         .fullScreenCover(isPresented: $opensMap) { FullMap(title: detail.trip.name, detail: detail).environment(model) }
         .sheet(isPresented: $edits) { EditTripSheet(tripID: tripID) { dismiss() } }
+        .sheet(isPresented: $choosesPhoto) { TripPhotoSheet(tripID: tripID, photo: detail.trip.coverPhoto) { model.setCover($0, of: tripID) } }
+        .onChange(of: detail.trip.coverPhoto) { model.hasLightStatusBar = detail.trip.coverPhoto != nil && !isPastCover }
         .task {
             guard startsPlaying, playCount == 0 else { return }
             // Let the screen settle and the map load before the route starts moving.
@@ -151,8 +162,9 @@ struct TripScreen: View {
         HStack {
             BackButton(overPhoto: detail.trip.coverPhoto != nil)
             Spacer()
-            MoreMenu(overPhoto: detail.trip.coverPhoto != nil) {
+            MoreMenu(overPhoto: detail.trip.coverPhoto != nil, isRound: true) {
                 Button("Edit trip", systemImage: "pencil") { edits = true }
+                Button(detail.trip.coverPhoto == nil ? "Add a photo" : "Change the photo", systemImage: "photo") { choosesPhoto = true }
                 Button("Trip journal", systemImage: "book") { model.go(.journal(tripID)) }
                 Button("Play the route", systemImage: "play") { model.go(.replay(.trip(tripID))) }
                 Button("Share trip", systemImage: "square.and.arrow.up") { model.go(.share(tripID)) }
@@ -162,8 +174,41 @@ struct TripScreen: View {
         .padding(.top, 3)
     }
 
-    @ViewBuilder private func cover(_ detail: TripDetail) -> some View {
-        let hasPhoto = detail.trip.coverPhoto != nil
+    private func hasMap(_ detail: TripDetail) -> Bool { detail.legs.contains { !$0.route.isEmpty } }
+
+    /// The photo with the name on it. Until there is one, the map takes its place and the name goes under it.
+    @ViewBuilder private func top(_ detail: TripDetail) -> some View {
+        if detail.trip.coverPhoto != nil { cover(detail) } else {
+            VStack(alignment: .leading, spacing: 0) {
+                map(detail, height: 392, covered: UIEdgeInsets(top: 104, left: 0, bottom: 0, right: 0))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(detail.trip.name).mbType(.coverTitle).accessibilityAddTraits(.isHeader).foregroundStyle(MB.Colors.textPrimary)
+                    let facts = VStack(alignment: .leading, spacing: 1) { Text(tripDates(detail)); Text(model.text.withKind(detail.distance)) }.mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .center) { facts.fixedSize(); Spacer(minLength: MB.Spacing.row); addPhoto }
+                        VStack(alignment: .leading, spacing: 6) { facts; addPhoto }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, hasMap(detail) ? 12 : 118)
+                .padding(.bottom, 12)
+                Hairline().padding(.horizontal, 18)
+            }
+        }
+    }
+
+    private var addPhoto: some View {
+        Button { choosesPhoto = true } label: {
+            HStack(spacing: 7) { Image(systemName: "photo").font(.system(size: 14, weight: .semibold)); Text("Add a photo").mbType(.button, maxLines: 1) }
+                .foregroundStyle(MB.Colors.textPrimary)
+                .padding(.horizontal, 13).frame(minHeight: 38)
+                .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(MB.Colors.buttonOutline, lineWidth: MB.Size.outline) }
+                .frame(minHeight: MB.Size.touchTarget).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).fixedSize().accessibilityIdentifier("add-photo")
+    }
+
+    private func cover(_ detail: TripDetail) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(detail.trip.name).mbType(.coverTitle).accessibilityAddTraits(.isHeader)
             ViewThatFits(in: .horizontal) {
@@ -172,19 +217,19 @@ struct TripScreen: View {
             }
             .mbType(.coverDetail)
         }
-        .foregroundStyle(hasPhoto ? MB.Colors.onPhoto : MB.Colors.textPrimary)
+        .foregroundStyle(MB.Colors.onPhoto)
         .padding(.horizontal, 18)
         .padding(.top, 118)
         .padding(.bottom, 10)
-        .frame(maxWidth: .infinity, minHeight: hasPhoto ? 262 : 0, alignment: .bottomLeading)
+        .frame(maxWidth: .infinity, minHeight: 262, alignment: .bottomLeading)
         .background { if let photo = detail.trip.coverPhoto { CoverPhoto(name: photo, shadesTop: true) } }
     }
 
-    @ViewBuilder private func map(_ detail: TripDetail) -> some View {
-        if detail.legs.contains(where: { !$0.route.isEmpty }) {
-            RouteMap(lines: detail.legs.flatMap { $0.route.lines(check: $0.journey.needsCheck) }, stops: mapStops(detail), playCount: playCount,
+    @ViewBuilder private func map(_ detail: TripDetail, height: CGFloat, covered: UIEdgeInsets = .zero) -> some View {
+        if hasMap(detail) {
+            RouteMap(lines: detail.legs.flatMap { $0.route.lines(check: $0.journey.needsCheck) }, stops: mapStops(detail), covered: covered, playCount: playCount,
                      summary: "\(detail.trip.name) on a map: \(model.text.spoken(detail.distance)), \(detail.stops.count) stops.")
-                .frame(height: 232)
+                .frame(height: height)
                 .overlay(alignment: .bottom) { MapNote() }
                 .contentShape(Rectangle())
                 .onTapGesture { opensMap = true }

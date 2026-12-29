@@ -12,7 +12,8 @@ struct TimelineScreen: View {
     @State private var picks = false
     @State private var adds = false
     @State private var profiles: [UUID: ElevationProfile] = [:]
-    @State private var photos: [(id: String, date: Date)] = []
+    @State private var photos: [FoundPhoto] = []
+    @State private var hasRead = false
     @State private var writes: JournalEntry?
 
     var body: some View {
@@ -26,7 +27,8 @@ struct TimelineScreen: View {
                     top
                     header(day)
                     DayList(day: day, profiles: profiles)
-                    if !photos.isEmpty { photoStrip }
+                    if !photos.isEmpty { PhotoStrip(photos: photos).padding(.top, 18) }
+                    if hasRead || !model.photos.isOn { PhotoOffer(place: .day(isEmpty: photos.isEmpty)).padding(.top, 18) }
                     entries(day)
                     summary(day)
                 }
@@ -43,6 +45,7 @@ struct TimelineScreen: View {
             .sheet(isPresented: $adds) { AddJourneySheet(day: day) }
             .sheet(item: $writes) { EntrySheet(entry: $0, isNew: true) }
             .task(id: "\(day.number)\(model.connection.isOnline)\(atlas.journeys.count)") { await load(day) }
+            .task(id: "\(day.number)\(model.photos.isOn)\(model.photos.isLooking)") { await loadPhotos(day) }
         }
     }
 
@@ -109,24 +112,17 @@ struct TimelineScreen: View {
     }
 
     private func load(_ day: Day) async {
-        photos = []
         for j in model.atlas.journeys(on: day) where j.mode != .plane && !model.route(j.id).isEmpty {
             if let p = await model.profile(j) { profiles[j.id] = p }
         }
-        guard !model.atlas.isExample else { return }
-        let zone = model.atlas.journeys(on: day).first?.timeZone ?? model.atlas.visits(on: day).first?.timeZone ?? TimeZone.current.identifier
-        photos = await PhotoPlaces.names(from: day.start(in: zone), to: (day + 1).start(in: zone))
     }
 
-    private var photoStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(photos, id: \.id) { p in LibraryPhoto(id: p.id).frame(width: 104, height: 104).clipShape(RoundedRectangle(cornerRadius: MB.Radius.button, style: .continuous)) }
-            }
-            .padding(.horizontal, 18)
-        }
-        .padding(.horizontal, -18).padding(.top, 18)
-        .accessibilityLabel("\(photos.count) photos from this day")
+    private func loadPhotos(_ day: Day) async {
+        guard !model.atlas.isExample, model.photos.isOn else { (photos, hasRead) = ([], false); return }
+        let zone = model.atlas.journeys(on: day).first?.timeZone ?? model.atlas.visits(on: day).first?.timeZone ?? TimeZone.current.identifier
+        let start = day.start(in: zone), end = (day + 1).start(in: zone)
+        let read = await Task.detached { PhotoPlaces.photos(from: start, to: end, limit: 200) }.value
+        if !Task.isCancelled { (photos, hasRead) = (read, true) }
     }
 
     @ViewBuilder private func entries(_ day: Day) -> some View {
@@ -191,17 +187,6 @@ struct TimelineScreen: View {
 func travelTime(_ journeys: [Journey]) -> String {
     let modes = Set(journeys.map(\.mode)), time = DateText.duration(journeys.reduce(0) { $0 + $1.travelTime })
     return modes.count == 1 ? "\(time) \(modes.first!.doing)" : "\(time) on the move"
-}
-
-/// A photo out of the person's own library.
-struct LibraryPhoto: View {
-    let id: String
-    @State private var image: UIImage?
-
-    var body: some View {
-        MB.Colors.fill.overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }.clipped()
-            .task(id: id) { image = await PhotoPlaces.picture(id, points: 110) }
-    }
 }
 
 /// Every drive and stop of a day, in order, on one blue line.

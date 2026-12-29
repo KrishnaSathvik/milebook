@@ -157,11 +157,13 @@ struct RowButtonStyle: ButtonStyle {
 /// Three dots with a menu. White over a photo, plain on a page.
 struct MoreMenu<Content: View>: View {
     var overPhoto = false
+    /// Over a map it needs something behind it as well.
+    var isRound = false
     @ViewBuilder var content: Content
 
     var body: some View {
         Menu { content } label: {
-            if overPhoto { RoundIcon(symbol: "ellipsis", overPhoto: true) } else { PlainIcon(symbol: "ellipsis") }
+            if overPhoto || isRound { RoundIcon(symbol: "ellipsis", overPhoto: overPhoto) } else { PlainIcon(symbol: "ellipsis") }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("More")

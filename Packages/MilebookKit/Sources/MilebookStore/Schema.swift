@@ -233,6 +233,11 @@ enum Schema {
                 t.column("body", .blob).notNull()
             }
         }
+        m.registerMigration("2") { db in
+            try db.alter(table: "trip") { $0.add(column: "coverChoice", .text).notNull().defaults(to: "open") }
+            // Until now every photo was chosen by the person.
+            try db.execute(sql: "UPDATE trip SET coverChoice = 'byHand' WHERE coverPhoto IS NOT NULL")
+        }
         return m
     }
 }

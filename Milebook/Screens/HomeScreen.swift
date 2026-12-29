@@ -108,9 +108,10 @@ struct HomeScreen: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("recent-trip")
         .overlay(alignment: .bottomTrailing) {
-            if detail.trip.coverPhoto != nil {
+            let hasPhoto = detail.trip.coverPhoto != nil
+            if hasPhoto || hasRoute(detail) {
                 Button { model.go(.trip(detail.trip.id, playing: true)) } label: {
-                    RoundIcon(symbol: "play.fill", size: 40, overPhoto: true)
+                    RoundIcon(symbol: "play.fill", size: 40, overPhoto: hasPhoto)
                 }
                 .buttonStyle(.plain)
                 .padding(EdgeInsets(top: 0, leading: 0, bottom: 12, trailing: 8))
@@ -122,6 +123,8 @@ struct HomeScreen: View {
         .padding(.top, 17)
         .padding(.bottom, 17)
     }
+
+    private func hasRoute(_ detail: TripDetail) -> Bool { detail.legs.contains { !model.route($0.id).isEmpty } }
 
     private var rows: some View {
         let atlas = model.atlas, waiting = atlas.totals.waitingForCheck
@@ -182,31 +185,29 @@ struct HomeScreen: View {
     }
 }
 
-/// A trip without a photo gets its own route as its picture, never a stock photo.
+/// A trip without a photo gets its own route as its picture, never a stock photo. As big as the card with a photo.
 struct MapCard: View {
     @Environment(AppModel.self) private var model
     let detail: TripDetail
-    var overline: String?
+    let overline: String
 
     var body: some View {
-        let route = model.trip(detail.trip.id)?.legs.flatMap(\.route) ?? []
+        let route = model.trip(detail.trip.id)?.legs.flatMap(\.route) ?? [], shape = RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             if !route.isEmpty {
-                RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26)
-                    .frame(height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous))
-                    .padding(.bottom, 8)
+                RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26).frame(height: 172)
             }
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 1) {
-                    if let overline { Text(overline).mbType(.caption).foregroundStyle(MB.Colors.textSecondary) }
-                    Text(detail.trip.name).mbType(.tripName).foregroundStyle(MB.Colors.textPrimary)
-                    Text("\(tripDates(detail))   \(model.text.text(detail.distance.total))").mbType(.label).foregroundStyle(MB.Colors.textSecondary)
-                }
-                Spacer()
-                Chevron().padding(.bottom, 8)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(overline).mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
+                Text(detail.trip.name).mbType(.cardTitle).foregroundStyle(MB.Colors.textPrimary)
+                Text("\(tripDates(detail))   \(model.text.text(detail.distance.total))").mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
             }
+            .padding(EdgeInsets(top: 9, leading: MB.Spacing.margin, bottom: 12, trailing: 60))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MB.Colors.surface)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(MB.Colors.divider, lineWidth: MB.Size.hairline) }
     }
 }
 
