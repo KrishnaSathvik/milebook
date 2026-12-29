@@ -295,7 +295,7 @@ extension MB.TypeToken {
     static let rowTitle = MB.TypeToken(face: .sans, size: 18.5, weight: 750, tracking: -0.4, lineSpacing: 0, scalesWith: .headline, staysOnOneLine: false)
     /// Button text.
     static let button = MB.TypeToken(face: .sans, size: 17.5, weight: 700, tracking: 0, lineSpacing: 0, scalesWith: .headline, staysOnOneLine: false)
-    /// Dates and miles over a trip's cover photo.
+    /// Dates and miles on a share poster.
     static let coverDetail = MB.TypeToken(face: .sans, size: 16.5, weight: 600, tracking: -0.2, lineSpacing: 0, scalesWith: .callout, staysOnOneLine: false)
     /// Fields, search.
     static let body = MB.TypeToken(face: .sans, size: 17, weight: 450, tracking: 0, lineSpacing: 0, scalesWith: .body, staysOnOneLine: false)

@@ -132,7 +132,7 @@ public final class Atlas: Sendable {
     }
 
     /// Search over trips, places and cities.
-    public struct Hits: Sendable { public var trips: [Trip] = [], places: [(place: Place, days: [Day])] = [] }
+    public struct Hits: Sendable { public var trips: [Trip] = [], places: [(place: Place, days: [Day])] = []; public init() {} }
 
     public func search(_ text: String) -> Hits {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)

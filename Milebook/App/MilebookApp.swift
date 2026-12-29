@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-/// The app starts through UIKit for two reasons: the clock and battery have to turn white over a trip's photo,
+/// The app starts through UIKit for two reasons: the clock and battery have to turn white on dark screens like the year recap,
 /// and tracking has to work when the system starts the app without showing it.
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
