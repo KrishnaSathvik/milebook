@@ -175,7 +175,7 @@ struct SmallButton: View {
     let title: String
 
     var body: some View {
-        HStack(spacing: 6) { Image(systemName: symbol).font(.system(size: 15, weight: .bold)); Text(title).mbType(.button, maxLines: 1) }
+        HStack(spacing: 6) { Image(systemName: symbol).font(.system(size: 15, weight: .bold)).accessibilityHidden(true); Text(title).mbType(.button, maxLines: 1) }
             .foregroundStyle(MB.Colors.textPrimary)
             .padding(.horizontal, 12).frame(minHeight: 38)
             .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(MB.Colors.buttonOutline, lineWidth: MB.Size.outline) }

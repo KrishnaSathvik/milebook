@@ -32,7 +32,7 @@ enum SamplePhotos {
 
     /// Four photos with a time and a place. Puts them in the library of the simulator once.
     static func addIfAsked() async {
-        guard AppSettings.shared.isTesting, UserDefaults.standard.string(forKey: "mbPhotos") != nil else { return }
+        guard AppSettings.shared.isTesting, [nil, "none"].contains(UserDefaults.standard.string(forKey: "mbPhotos")) == false else { return }
         let denver = "America/Denver", west = "America/Los_Angeles"
         func at(_ m: Int, _ d: Int, _ h: Int, _ min: Int, _ zone: String) -> Date { Day(year: 2026, month: m, day: d).start(in: zone).addingTimeInterval(Double(h * 3600 + min * 60)) }
         let all: [(name: String, date: Date, place: CLLocationCoordinate2D, loved: Bool)] = [

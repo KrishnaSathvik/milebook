@@ -188,10 +188,11 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: 60), app.debugDescription)
     }
 
-    private func launchForPhotos() -> XCUIApplication {
+    /// `samples`: ask puts photos of the example's trips into the library, none leaves it as it is.
+    private func launchForPhotos(_ samples: String = "ask") -> XCUIApplication {
         let app = XCUIApplication()
         app.resetAuthorizationStatus(for: .photos)
-        app.launchArguments = ["-mbReset", "YES", "-mbStarted", "YES", "-mbMine", "YES", "-mbPhotos", "ask", "-mbToday", "2026-11-20", "-mbOpen", "memories"]
+        app.launchArguments = ["-mbReset", "YES", "-mbStarted", "YES", "-mbMine", "YES", "-mbPhotos", samples, "-mbToday", "2026-11-20", "-mbOpen", "memories"]
         app.launch()
         return app
     }
@@ -249,7 +250,7 @@ final class FirstLaunchTests: XCTestCase {
 
     /// The iPhone's own page with photos, which needs no permission.
     private func pickPhoto(_ app: XCUIApplication) {
-        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo'")).firstMatch
+        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
         // A busy Mac shows the page before it takes a tap.
         for _ in 0..<4 where photo.exists {
@@ -260,15 +261,15 @@ final class FirstLaunchTests: XCTestCase {
 
     /// Somebody who lets Milebook see one photo that is not from a trip.
     func testLettingMilebookSeeOnePhoto() {
-        let app = launchForPhotos()
+        let app = launchForPhotos("none")
         reach(app, "use-photos").tap()
         answerPhotos("Limit")
-        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo'")).firstMatch
+        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         app.buttons["Done"].firstMatch.tap()
         for _ in 0..<4 where !app.descendants(matching: .any)["photo-result"].firstMatch.exists { app.swipeUp(velocity: .slow); sleep(3) }
-        find(app, "photo-result", wait: 60)
+        see(app, "None of the photos you picked are from a trip.", wait: 60)
         XCTAssertTrue(app.buttons["Pick more photos for Milebook"].firstMatch.exists)
     }
 
