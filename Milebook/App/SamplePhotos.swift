@@ -20,6 +20,16 @@ enum SamplePhotos {
         try? store?.save(source: e.source, places: e.places, visits: e.visits, trips: e.trips, journeys: e.journeys, routes: e.routes, entries: e.entries, notices: e.notices)
     }
 
+    /// As big and in the same shape as a camera makes them.
+    private static func camera(_ image: UIImage) -> UIImage {
+        let size = CGSize(width: 2016, height: 1512), k = max(size.width / image.size.width, size.height / image.size.height), format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let w = image.size.width * k, h = image.size.height * k
+            image.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+        }
+    }
+
     /// Four photos with a time and a place. Puts them in the library of the simulator once.
     static func addIfAsked() async {
         guard AppSettings.shared.isTesting, UserDefaults.standard.string(forKey: "mbPhotos") != nil else { return }
@@ -34,7 +44,7 @@ enum SamplePhotos {
         guard PhotoPlaces.photos(from: all[0].date, to: all[2].date).isEmpty else { return }
         try? await PHPhotoLibrary.shared().performChanges {
             for p in all {
-                guard let image = UIImage(named: p.name) else { continue }
+                guard let image = UIImage(named: p.name).map(camera) else { continue }
                 let new = PHAssetChangeRequest.creationRequestForAsset(from: image)
                 (new.creationDate, new.location, new.isFavorite) = (p.date, CLLocation(latitude: p.place.latitude, longitude: p.place.longitude), p.loved)
             }
