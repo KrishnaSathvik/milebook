@@ -70,7 +70,7 @@ jobs:
           xcrun simctl spawn "$other" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           if [[ -z "$only" || "$only" =~ photos ]]; then
             mkdir -p /tmp/milebook-test; touch /tmp/milebook-test/allow-photos
-            for s in "$SIM" "$other"; do xcodebuild test-without-building -project Milebook.xcodeproj -scheme Milebook -destination "id=$s" -only-testing:MilebookUITests/FirstLaunchTests/testAllowPhotos -derivedDataPath build 2>&1 | grep -E "Test Case|XCTAssert" || true; done
+            for s in "$SIM" "$other"; do xcodebuild test-without-building -project Milebook.xcodeproj -scheme Milebook -destination "id=$s" -only-testing:MilebookUITests/FirstLaunchTests/testAllowPhotos -test-iterations 5 -retry-tests-on-failure -derivedDataPath build 2>&1 | grep -E "Test Case|XCTAssert" || true; done
           fi
           LOOK=dark scripts/screenshots.sh $app shots-dark "$other" "$only" & dark=$!
           LOOK=light scripts/screenshots.sh $app shots "$SIM" "$only"

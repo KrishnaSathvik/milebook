@@ -125,13 +125,14 @@ struct MemoriesScreen: View {
             Group {
                 if let photo = detail.trip.coverPhoto { TravelPhoto(name: photo) } else {
                     // The route sits above the name.
-                    TripMap(route: route(of: detail.trip.id), sides: 84).frame(width: width + 88, height: height + 50).offset(y: -25)
+                    let sides: CGFloat = shape.left == 0 && shape.right == 0 ? 112 : 84
+                    TripMap(route: route(of: detail.trip.id), sides: sides).frame(width: width + 2 * sides - 80, height: height + 50).offset(y: -25)
                 }
             }
             .frame(width: width, height: height)
             .overlay(alignment: .bottom) {
                 if hasPhoto { MB.Colors.photoFade.frame(height: height * 0.6) } else {
-                    LinearGradient(colors: [MB.Colors.background.opacity(0), MB.Colors.background.opacity(0.92)], startPoint: .top, endPoint: .bottom).frame(height: height * 0.5)
+                    LinearGradient(colors: [MB.Colors.background.opacity(0), MB.Colors.background.opacity(0.92)], startPoint: .top, endPoint: .bottom).frame(height: height * 0.36)
                 }
             }
             .overlay(alignment: .bottomLeading) {
@@ -174,7 +175,7 @@ struct MemoriesScreen: View {
         if let t = atlas.trips.first(where: { $0.coverPhoto != nil }), let d = atlas.detail(t.id) {
             return Hero(overline: tripDates(d), title: t.name, photo: t.coverPhoto, page: .trip(t.id, playing: false), trip: t.id)
         }
-        if let e = atlas.entries.last { return Hero(overline: DateText.longDay(e.date, timeZone: e.timeZone), title: e.title, photo: nil, page: .entry(e.id), trip: e.tripID, text: e.text) }
+        if let e = atlas.entries.last { return Hero(overline: DateText.longDay(e.date, timeZone: e.timeZone), title: e.placeName.isEmpty ? e.title : "\(e.title), \(e.placeName)", photo: nil, page: .entry(e.id), trip: e.tripID, text: e.text) }
         if let t = atlas.trips.first(where: { !route(of: $0.id).isEmpty }), let d = atlas.detail(t.id) {
             return Hero(overline: tripDates(d), title: t.name, photo: nil, page: .trip(t.id, playing: false), trip: t.id)
         }
