@@ -350,6 +350,8 @@ public struct TripDetail: Hashable, Sendable {
     }
 
     public var distance: DistanceSum { legs.reduce(.zero) { $0 + $1.journey.counted } }
+    /// The way of the whole trip, without what the person left out.
+    public var route: [RoutePiece] { legs.filter { !$0.journey.leftOut }.flatMap(\.route) }
 
     /// Named stops in the order you reached them, each once. The last one is where the trip ends.
     public var stops: [Place] {

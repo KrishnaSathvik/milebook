@@ -256,13 +256,15 @@ extension TitledPage where Trailing == EmptyView {
 /// The top of a sheet: title and a cross.
 struct SheetTop: View {
     let title: String
+    /// Asks something first, when there is something to lose.
+    var close: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         HStack {
             Text(title).mbType(.sheetTitle).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader)
             Spacer()
-            Button { dismiss() } label: { QuietIcon(symbol: "xmark") }
+            Button { if let close { close() } else { dismiss() } } label: { QuietIcon(symbol: "xmark") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close")
                 .accessibilityIdentifier("close")
@@ -282,6 +284,19 @@ extension View {
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(MB.Radius.sheet)
             .presentationBackground(MB.Colors.background)
+            .modifier(OnTop())
+    }
+}
+
+/// An alert can only come from the sheet on top, so every sheet says when it is there.
+private struct OnTop: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content.tellsProblems(when: model.sheets.last == id)
+            .onAppear { if !model.sheets.contains(id) { model.sheets.append(id) } }
+            .onDisappear { model.sheets.removeAll { $0 == id } }
     }
 }
 
@@ -442,8 +457,8 @@ struct SearchField: View {
                 .submitLabel(.search)
                 .accessibilityIdentifier("search-field")
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(MB.Colors.textSecondary) }
-                    .buttonStyle(.plain).accessibilityLabel("Clear")
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(MB.Colors.textSecondary).frame(width: MB.Size.touchTarget, height: 42).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).padding(.trailing, -14).accessibilityLabel("Clear")
             }
         }
         .padding(.horizontal, 14)
@@ -605,8 +620,6 @@ struct KindsSheet: View {
     }
 }
 
-// MARK: - Photo card
-
 // MARK: - Page parts
 
 struct PageTitle: View {
@@ -631,12 +644,14 @@ struct NothingYet: View {
     let explanation: String
 
     var body: some View {
+        // Only places from photos: there are travels, but no miles yet.
+        let explanation = model.atlas.isEmpty ? explanation : "Your photos show where you were, but not how far you went. Your miles show here once you have a journey."
         ScrollView {
             VStack(alignment: .leading, spacing: MB.Spacing.section) {
                 PageTitle(title: title, detail: explanation)
                 VStack(spacing: MB.Spacing.row) {
                     Button("Add past travels") { model.go(.bringHistory) }.buttonStyle(.main)
-                    Button("See an example") { model.loadExample() }.buttonStyle(.outline)
+                    if model.atlas.isEmpty { Button("See an example") { model.loadExample() }.buttonStyle(.outline) }
                 }
             }
             .padding(.horizontal, MB.Spacing.margin)

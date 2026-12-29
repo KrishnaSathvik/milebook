@@ -134,7 +134,169 @@ import Testing
         let here = Source(kind: .recordedHere, name: "Recorded here", importedAt: start)
         let outcome = try store.add(raw, from: here, now: start.addingTimeInterval(7200))
         #expect(outcome.report.journeys == 1)
-        #expect(try store.notices().contains { $0.kind == .newState && $0.title == "First visit to Colorado" })
+        // On the first drive everything is new, so that is no news.
+        #expect(try store.notices().isEmpty)
+        // The same recording again, as after a crash in between, adds nothing.
+        #expect(try store.add(raw, from: here, now: start.addingTimeInterval(7200)).report.journeys == 0)
+        // Over to Cheyenne, for a night.
+        let day = start.addingTimeInterval(86_400), north = (0...60).map { Sample(day.addingTimeInterval(Double($0) * 90), Coordinate(39.7392 + Double($0) * 0.0234, -104.9), accuracy: 8) }
+        var next = RawHistory()
+        next.movements = [RawMovement(start: north[0].time, end: north[60].time, from: north[0].coordinate, to: north[60].coordinate, mode: .car, path: north)]
+        next.visits = [RawVisit(start: north[60].time, end: north[60].time.addingTimeInterval(40_000), coordinate: north[60].coordinate)]
+        _ = try store.add(next, from: here, now: day.addingTimeInterval(86_400))
+        #expect(try store.notices().contains { $0.kind == .newState && $0.title == "First visit to Wyoming" })
+    }
+
+    // MARK: Nothing twice, and nothing back that was taken away
+
+    /// Two drives and a drive with a stop for lunch, in made-up places, as a file would have them.
+    private func file(upTo days: Int = 3, late: TimeInterval = 0) -> RawHistory {
+        func drive(_ from: Date, _ minutes: Int, _ a: Coordinate, _ b: Coordinate) -> RawMovement {
+            let path = (0...minutes).map { i in
+                let t = Double(i) / Double(minutes)
+                return Sample(from.addingTimeInterval(Double(i) * 60), Coordinate(a.latitude + (b.latitude - a.latitude) * t, a.longitude + (b.longitude - a.longitude) * t), accuracy: 8)
+            }
+            return RawMovement(start: from, end: path.last!.time, from: a, to: b, mode: .car, path: path)
+        }
+        let start = Day(year: 2026, month: 5, day: 4).start(in: "America/Denver").addingTimeInterval(9 * 3600 + late)
+        let denver = Coordinate(39.70, -105.00), springs = Coordinate(38.83, -104.82), pueblo = Coordinate(38.25, -104.61)
+        var raw = RawHistory()
+        // Down with lunch on the way, back in one go, and there again.
+        raw.movements = [drive(start, 70, denver, springs), drive(start.addingTimeInterval(110 * 60), 50, springs, pueblo),
+                         drive(start.addingTimeInterval(86_400), 110, pueblo, denver), drive(start.addingTimeInterval(2 * 86_400), 70, denver, springs)]
+        raw.visits = [RawVisit(start: start.addingTimeInterval(-40_000), end: start, coordinate: denver), RawVisit(start: start.addingTimeInterval(160 * 60), end: start.addingTimeInterval(86_400), coordinate: pueblo)]
+        raw.movements = Array(raw.movements.prefix(days + 1))
+        return raw
+    }
+
+    @Test func aFileAddedAgainLeavesYourChangesAlone() throws {
+        let store = try TravelStore.inMemory()
+        func add(_ name: String) throws -> ImportReport { try store.add(file(), from: Source(kind: .googleTimeline, name: name, importedAt: .now)).report }
+        #expect(try add("First").journeys == 3) // lunch is part of the first drive
+        #expect(try add("Second").journeys == 0)
+        // Cut the drive back in two, and give the last one other times.
+        let atlas = try store.atlas(), back = atlas.journeys[1], place = Place(name: "Here", kind: .stop, coordinate: Coordinate(39.0, -104.8))
+        let halves = back.split(at: 0.5, place: place, route: try store.routes(of: [back.id])[back.id]!)
+        var last = atlas.journeys[2]
+        last.startedAt += 240
+        try store.save(places: [place], journeys: [halves.first, halves.second, last])
+        let total = try store.atlas().totals.lifetime.total
+        #expect(try add("Third").journeys == 0)
+        #expect(try abs(store.atlas().totals.lifetime.total - total) < 1)
+        // From another app the same drive is a question and not more miles.
+        let other = try store.add(file(), from: Source(kind: .routeFile, name: "Route", importedAt: .now)).report
+        #expect(other.journeys == other.needsCheck)
+        #expect(try abs(store.atlas().totals.lifetime.total - total) < 1)
+    }
+
+    @Test func whatYouDeleteStaysDeleted() throws {
+        let store = try TravelStore.inMemory(), source = Source(kind: .googleTimeline, name: "First", importedAt: .now)
+        _ = try store.add(file(), from: source)
+        let back = try store.atlas().journeys[1]
+        try store.deleteForGood([back])
+        let total = try store.atlas().totals.lifetime.total
+        #expect(try store.add(file(), from: Source(kind: .googleTimeline, name: "Second", importedAt: .now)).report.journeys == 0)
+        #expect(try store.atlas().totals.lifetime.total == total)
+        // Taking out the file and adding it again is a fresh start.
+        try store.delete(sources: [source.id])
+        #expect(try store.add(file(), from: Source(kind: .googleTimeline, name: "Third", importedAt: .now)).report.journeys == 3)
+    }
+
+    @Test func aNewerFileMakesStaysLonger() throws {
+        let store = try TravelStore.inMemory()
+        var old = file(upTo: 1), new = file()
+        old.visits[1].end = old.visits[1].start.addingTimeInterval(3600)
+        _ = try store.add(old, from: Source(kind: .googleTimeline, name: "Old", importedAt: .now))
+        #expect(try store.atlas().trips.isEmpty)
+        new.visits[1].start += 600
+        _ = try store.add(new, from: Source(kind: .googleTimeline, name: "New", importedAt: .now))
+        let stay = try #require(try store.atlas().visits.last)
+        #expect(stay.arrivedAt == old.visits[1].start && stay.leftAt == new.visits[1].end)
+    }
+
+    @Test func aGapIsFilledByTheDriveThatWasMissing() throws {
+        let store = try TravelStore.inMemory(), whole = file(upTo: 1)
+        var holes = whole
+        holes.movements = []
+        #expect(try store.add(holes, from: Source(kind: .googleTimeline, name: "Holes", importedAt: .now)).report.needsCheck == 1)
+        _ = try store.add(whole, from: Source(kind: .googleTimeline, name: "Whole", importedAt: .now))
+        let atlas = try store.atlas()
+        #expect(atlas.review(.uncertain).isEmpty && atlas.journeys.count == 1 && atlas.totals.lifetime.total > 150_000)
+    }
+
+    @Test func twoFilesAtOnceCountOnce() async throws {
+        let store = try TravelStore.inMemory(), raw = file()
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for n in 0..<4 { group.addTask { _ = try store.add(raw, from: Source(kind: .googleTimeline, name: "\(n)", importedAt: .now)) } }
+            try await group.waitForAll()
+        }
+        #expect(try store.atlas().journeys.count == 3)
+    }
+
+    @Test func aBackupOverTheSameTravelsCountsOnce() throws {
+        let old = try TravelStore.inMemory(), new = try TravelStore.inMemory(), life = MadeUpHistory(days: 60)
+        _ = try old.importFile(life.iPhoneFile(), name: "Timeline.json")
+        var named = try #require(try old.atlas().journeys.first)
+        named.name = "The first one"
+        try old.save(journeys: [named])
+        let atlas = try old.atlas(), backup = try Backup(atlas: atlas, routes: old.allRoutes(), photos: [:], at: .now).json()
+        // The new phone already has the same file, so every journey is there under another number.
+        _ = try new.importFile(life.iPhoneFile(), name: "Timeline.json")
+        _ = try new.importFile(backup, name: "Backup.json")
+        let both = try new.atlas()
+        #expect(both.journeys.count == atlas.journeys.count && both.visits.count == atlas.visits.count && both.trips.count == atlas.trips.count)
+        #expect(abs(both.totals.lifetime.total - atlas.totals.lifetime.total) < 1 && both.journeys.first?.name == "The first one")
+        // And once more changes nothing.
+        _ = try new.importFile(backup, name: "Backup.json")
+        #expect(try new.atlas().journeys.count == atlas.journeys.count)
+    }
+
+    @Test func aTripYouTakeApartStaysApart() throws {
+        let store = try TravelStore.inMemory(), life = MadeUpHistory(days: 120)
+        _ = try store.importFile(life.iPhoneFile(), name: "Timeline.json")
+        let atlas = try store.atlas(), trip = try #require(atlas.trips.first)
+        try store.removeTrip(trip.id)
+        try store.regroup()
+        #expect(try store.atlas().trips.count == atlas.trips.count - 1 && store.atlas().totals == atlas.totals)
+        #expect(try store.lookForTripsAgain() == 1)
+        #expect(try store.atlas().trips.count == atlas.trips.count)
+    }
+
+    @Test func theJournalStaysWithItsTrip() throws {
+        let store = try TravelStore.inMemory(), life = MadeUpHistory(days: 120)
+        _ = try store.importFile(life.iPhoneFile(), name: "Timeline.json")
+        let trip = try #require(try store.atlas().trips.first)
+        try store.save(entries: [JournalEntry(tripID: trip.id, date: .now, timeZone: "GMT", title: "Rain", text: "")])
+        try store.regroup()
+        #expect(try store.atlas().entries.first?.tripID == trip.id)
+    }
+
+    @Test func removingOneCopyCountsTheOther() throws {
+        let store = try TravelStore.inMemory(), first = Source(kind: .googleTimeline, name: "First", importedAt: .now)
+        _ = try store.add(file(), from: first)
+        let total = try store.atlas().totals.lifetime.total
+        // Another phone, five minutes behind.
+        _ = try store.add(file(late: 300), from: Source(kind: .routeFile, name: "Second", importedAt: .now))
+        let both = try store.atlas().totals
+        #expect(abs(both.lifetime.total - total) < 1 && both.waitingForCheck > 0)
+        try store.delete(sources: [first.id])
+        let left = try store.atlas()
+        #expect(left.review(.uncertain).isEmpty)
+        #expect(abs(left.totals.lifetime.total - total) < total * 0.02)
+    }
+
+    @Test func yourOwnTravelsTakeThePlaceOfTheExample() throws {
+        let store = try TravelStore.inMemory()
+        try store.loadExample()
+        _ = try store.add(file(), from: Source(kind: .googleTimeline, name: "Mine", importedAt: .now))
+        let atlas = try store.atlas()
+        #expect(!atlas.isExample && atlas.journeys.count == 3)
+    }
+
+    @Test func aBackupFromALaterMilebookSaysSo() throws {
+        let store = try TravelStore.inMemory()
+        #expect(throws: ImportProblem.newerBackup) { try store.importFile(Data(#"{"milebook": 99, "trips": {}}"#.utf8), name: "Later.json") }
+        #expect(throws: ImportProblem.unknownFormat) { try store.importFile(Data(#"{"milebook": 1}"#.utf8), name: "Broken.json") }
     }
 
     @Test func heights() throws {

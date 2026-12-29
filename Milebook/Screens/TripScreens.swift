@@ -6,14 +6,17 @@ struct TripsScreen: View {
     @Environment(AppModel.self) private var model
     @State private var search = ""
     @State private var adds = false
+    /// What the search found. Nil while nothing is searched for.
+    @State private var found: [Trip]?
+    /// How many trips "Look for trips again" made.
+    @State private var made: Int?
 
     var body: some View {
-        let atlas = model.atlas
-        let shown = search.trimmingCharacters(in: .whitespaces).isEmpty ? atlas.trips : atlas.search(search).trips
+        let atlas = model.atlas, shown = found?.compactMap { atlas.trip($0.id) } ?? atlas.trips
         TitledPage(title: "Trips") {
             MoreMenu {
                 Button("Add a journey", systemImage: "plus") { adds = true }
-                Button("Look for trips again", systemImage: "arrow.clockwise") { model.perform { try $0.regroup() } }
+                Button("Look for trips again", systemImage: "arrow.clockwise") { Task { made = await model.change { try $0.lookForTripsAgain() } } }
             }
         } content: {
             if atlas.trips.isEmpty {
@@ -36,12 +39,22 @@ struct TripsScreen: View {
             }
         }
         .sheet(isPresented: $adds) { AddJourneySheet() }
+        .task(id: search) {
+            let words = search.trimmingCharacters(in: .whitespaces)
+            guard !words.isEmpty else { found = nil; return }
+            try? await Task.sleep(for: .milliseconds(150))
+            let hits = await Task.detached { atlas.search(words).trips }.value
+            if !Task.isCancelled { found = hits }
+        }
+        .alert(made == 0 ? "No new trips" : made == 1 ? "1 new trip" : "\(made ?? 0) new trips", isPresented: .init(get: { made != nil }, set: { if !$0 { made = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(made == 0 ? "Milebook looked for nights away from home and found nothing that isn't here yet." : "Milebook made them from nights you spent away from home.") }
     }
 
     /// The trip's route on a map, with its name under it.
     @ViewBuilder private func card(_ detail: TripDetail) -> some View {
         let dates = tripDates(detail), miles = model.text.text(detail.distance.total)
-        let route = model.trip(detail.trip.id)?.legs.flatMap(\.route) ?? []
+        let route = model.trip(detail.trip.id)?.route ?? []
         if !route.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26)
@@ -152,7 +165,7 @@ struct TripScreen: View {
             MoreMenu(isRound: true) {
                 Button("Edit trip", systemImage: "pencil") { edits = true }
                 Button("Trip journal", systemImage: "book") { model.go(.journal(tripID)) }
-                Button("Play the route", systemImage: "play") { model.go(.replay(.trip(tripID))) }
+                if !detail.route.isEmpty { Button("Play the route", systemImage: "play") { model.go(.replay(.trip(tripID))) } }
                 Button("Share trip", systemImage: "square.and.arrow.up") { model.go(.share(tripID)) }
             }
         }
@@ -160,7 +173,7 @@ struct TripScreen: View {
         .padding(.top, 3)
     }
 
-    private func hasMap(_ detail: TripDetail) -> Bool { detail.legs.contains { !$0.route.isEmpty } }
+    private func hasMap(_ detail: TripDetail) -> Bool { !detail.route.isEmpty }
 
     /// The map, and the name under it.
     private func top(_ detail: TripDetail) -> some View {
@@ -183,7 +196,7 @@ struct TripScreen: View {
 
     @ViewBuilder private func map(_ detail: TripDetail, height: CGFloat, covered: UIEdgeInsets = .zero) -> some View {
         if hasMap(detail) {
-            RouteMap(lines: detail.legs.flatMap { $0.route.lines(check: $0.journey.needsCheck) }, stops: mapStops(detail), covered: covered, playCount: playCount,
+            RouteMap(lines: detail.legs.filter { !$0.journey.leftOut }.flatMap { $0.route.lines(check: $0.journey.needsCheck) }, stops: mapStops(detail), covered: covered, playCount: playCount,
                      summary: "\(detail.trip.name) on a map: \(model.text.spoken(detail.distance)), \(detail.stops.count) stops.")
                 .frame(height: height)
                 .overlay(alignment: .bottom) { MapNote() }
@@ -248,7 +261,7 @@ struct FullMap: View {
     @State private var centers = 0
 
     var body: some View {
-        RouteMap(lines: detail.legs.flatMap { $0.route.lines(check: $0.journey.needsCheck) }, stops: mapStops(detail), isInteractive: true,
+        RouteMap(lines: detail.legs.filter { !$0.journey.leftOut }.flatMap { $0.route.lines(check: $0.journey.needsCheck) }, stops: mapStops(detail), isInteractive: true,
                  covered: UIEdgeInsets(top: 100, left: 0, bottom: 40, right: 0), centerCount: centers, summary: "\(title) on a map")
             .ignoresSafeArea()
             .overlay(alignment: .top) {

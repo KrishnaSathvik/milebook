@@ -28,6 +28,9 @@ public struct Backup: Codable, Sendable {
     public var routes: [Route]
     /// Photos you added to trips and the journal, by file name.
     public var photos: [String: Data]
+    /// Times of journeys that were deleted, and journeys of trips that were taken apart. Not in the first backups.
+    public var deletedTimes: [DateInterval]?
+    public var looseJourneys: [UUID]?
 
     public init(atlas: Atlas, routes: [UUID: [RoutePiece]], photos: [String: Data], at date: Date) {
         exportedAt = date
@@ -43,10 +46,14 @@ public struct Backup: Codable, Sendable {
         }
     }
 
-    init?(json: Data) {
+    /// Reads only the number at the top, which every later backup will still have.
+    private struct Version: Decodable { var milebook: Int }
+
+    init(json: Data) throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601WithFractions
-        guard let b = try? decoder.decode(Backup.self, from: json), b.milebook <= Self.version else { return nil }
+        if let v = try? decoder.decode(Version.self, from: json), v.milebook > Self.version { throw ImportProblem.newerBackup }
+        guard let b = try? decoder.decode(Backup.self, from: json) else { throw ImportProblem.unknownFormat }
         self = b
     }
 

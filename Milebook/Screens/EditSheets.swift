@@ -94,7 +94,7 @@ struct AddJourneySheet: View {
         .alert("Distance", isPresented: $types) {
             TextField(model.text.unit == .miles ? "Miles" : "Kilometers", text: $number).keyboardType(.decimalPad)
             Button("Cancel", role: .cancel) {}
-            Button("Use it") { typed = Double(number.replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 0 && $0 < 30_000 ? $0 * model.text.unit.meters : nil } }
+            Button("Use it") { typed = typedNumber(number).flatMap { $0 > 0 && $0 < 30_000 ? $0 * model.text.unit.meters : nil } }
         }
         .onAppear {
             #if DEBUG
@@ -203,7 +203,10 @@ extension AppModel {
         let new = places.uniqued().filter { atlas.places[$0.id] == nil }, gone = old.map { visits_(madeWith: $0) } ?? []
         let isMine = old == nil || old!.sourceID == Self.byHand.id
         let saved = isMine ? visits : []
+        // Somebody who adds to a trip decides what is in it, so Milebook doesn't put it together again.
+        let trip = old == nil ? journeys.first?.tripID.flatMap { atlas.trip($0) }.map { t in var t = t; t.isAutomatic = false; return t } : nil
         perform { store in
+            if let trip { try store.save(trips: [trip]) }
             try store.delete(visits: gone)
             try store.save(source: AppModel.byHand, places: new, visits: saved, journeys: journeys, routes: routes)
             try store.regroup()
@@ -310,6 +313,8 @@ struct AddFlightSheet: View {
         }
         .milebookSheet()
         .sheet(item: $picks) { p in AirportPicker { stops[p.id] = $0 } }
+        // Another day or another hour moves the whole flight, not only its start.
+        .onChange(of: date) { old, new in if isReady, let a = arrival { arrival = a.addingTimeInterval(new.timeIntervalSince(old)) } }
         .onAppear {
             guard !isReady else { return }
             isReady = true
@@ -428,6 +433,9 @@ struct EditJourneySheet: View {
     @State private var from: Place?
     @State private var to: Place?
     @State private var meters: Double?
+    /// The way between two other places than before.
+    @State private var likely: LikelyRoute?
+    @State private var isLooking = false
     @State private var number = ""
     @State private var types = false
     @State private var picks: Side?
@@ -464,7 +472,7 @@ struct EditJourneySheet: View {
                     Hairline()
                     Button { number = ""; types = true } label: {
                         ValueRow(name: "Distance") {
-                            Text(model.text.short(meters ?? journey.distance.total) + (meters != nil ? " estimated" : "")).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
+                            if isLooking { ProgressView() } else { Text(model.text.short(meters ?? journey.distance.total) + (meters != nil ? " estimated" : "")).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary) }
                             Image(systemName: "pencil").font(.system(size: 16)).foregroundStyle(MB.Colors.textSecondary)
                         }
                     }
@@ -477,17 +485,18 @@ struct EditJourneySheet: View {
                 }
                 .padding(.horizontal, 18)
             }
-            Button("Save changes") { save() }.buttonStyle(.main).disabled(end < start)
+            Button("Save changes") { save() }.buttonStyle(.main).disabled(end < start || isLooking)
                 .padding(.horizontal, MB.Spacing.margin).padding(.top, MB.Spacing.row).padding(.bottom, 22).accessibilityIdentifier("save-changes")
         }
         .milebookSheet()
         .onAppear { if !isReady { (isReady, from, to) = (true, model.atlas.place(journey.fromPlaceID), model.atlas.place(journey.toPlaceID)) } }
+        .task(id: "\(from?.id.uuidString ?? "")\(to?.id.uuidString ?? "")") { await look() }
         .sheet(item: $picks) { side in PlacePicker(title: side == .from ? "Where from?" : "Where to?") { if side == .from { from = $0 } else { to = $0 } } }
         .sheet(isPresented: $splits, onDismiss: { if model.atlas.journey(journey.id)?.distance != journey.distance { dismiss() } }) { SplitSheet(journey: journey) }
         .alert("Distance", isPresented: $types) {
             TextField(model.text.unit == .miles ? "Miles" : "Kilometers", text: $number).keyboardType(.decimalPad)
             Button("Cancel", role: .cancel) {}
-            Button("Use it") { meters = Double(number.replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 0 && $0 < 30_000 ? $0 * model.text.unit.meters : nil } }
+            Button("Use it") { meters = typedNumber(number).flatMap { $0 > 0 && $0 < 30_000 ? $0 * model.text.unit.meters : nil } }
         } message: { Text("A distance you enter is shown as estimated.") }
         .alert("Name this place", isPresented: .init(get: { renames != nil }, set: { if !$0 { renames = nil } })) {
             TextField("Name", text: $newName)
@@ -527,17 +536,36 @@ struct EditJourneySheet: View {
         .accessibilityIdentifier("edit-\(side.rawValue)")
     }
 
+    /// Another place that is far from the one before needs another way, and other miles.
+    private func look() async {
+        guard isReady, let from, let to else { return }
+        func isFar(_ p: Place, _ old: UUID?) -> Bool { p.id != old && model.atlas.place(old).map { Geo.quickDistance($0.coordinate, p.coordinate) > 1000 } ?? true }
+        guard isFar(from, journey.fromPlaceID) || isFar(to, journey.toPlaceID) else {
+            if likely != nil { (likely, meters) = (nil, nil) }
+            return
+        }
+        isLooking = true
+        let found = await LikelyRoute.find(from: from.coordinate, to: to.coordinate, mode: mode, online: model.connection.isOnline)
+        if !Task.isCancelled { (likely, meters, isLooking) = (found, found.meters, false) }
+    }
+
     private func save() {
         var j = journey
         if mode != j.mode { (j.mode, j.isModeSure) = (mode, true) }
         if start != j.startedAt || end != j.endedAt { (j.startedAt, j.endedAt, j.movingTime, j.isTimeKnown) = (start, end, nil, true) }
         (j.fromPlaceID, j.toPlaceID) = (from?.id, to?.id)
         if let meters { j.originalMeters = j.originalMeters ?? j.distance.total; j.distance = DistanceSum(estimated: meters) }
+        var routes: [UUID: [RoutePiece]] = [:]
+        if let likely {
+            routes[j.id] = [RoutePiece(isEstimated: true, points: likely.points)]
+            (j.stops, j.regions) = ([], Geography.shared.states(along: likely.points))
+        }
+        let way = routes
         let changed = j, new = [from, to].compactMap { $0 }.filter { model.atlas.places[$0.id] == nil }
         if journey.sourceID == AppModel.byHand.id {
             // Its visits move along with it.
-            model.add([changed], places: [from, to].compactMap { $0 }, routes: [:], replacing: journey)
-        } else { model.perform { try $0.save(places: new, journeys: [changed]); try $0.regroup() } }
+            model.add([changed], places: [from, to].compactMap { $0 }, routes: way, replacing: journey)
+        } else { model.perform { try $0.save(places: new, journeys: [changed], routes: way); try $0.regroup() } }
         dismiss()
     }
 }
@@ -684,6 +712,7 @@ struct EditTripSheet: View {
                     ValueRow(name: "Ends") { DateValue(date: $end, part: .date, zone: "GMT") }
                     Hairline()
                     if end < start { Text("The last day is before the first day.").mbType(.caption).foregroundStyle(MB.Colors.textPrimary).padding(.top, 6) }
+                    else if hasOtherDays { Text("Journeys on these days belong to the trip. The others stay in your travels, outside of it.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.vertical, 6) }
                     HStack(alignment: .firstTextBaseline) {
                         Text(order.count == 1 ? "1 journey" : "\(order.count) journeys").mbType(.sectionTitle).foregroundStyle(MB.Colors.textPrimary)
                         Spacer()
@@ -712,7 +741,7 @@ struct EditTripSheet: View {
     }
 
     @ViewBuilder private var map: some View {
-        let lines = model.trip(tripID)?.legs.flatMap(\.route).lines() ?? []
+        let lines = model.trip(tripID)?.route.lines() ?? []
         if !lines.isEmpty {
             RoutePicture(lines: lines, stops: [lines.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26)
                 .frame(height: 132)
@@ -762,6 +791,11 @@ struct EditTripSheet: View {
         order.swapAt(i, i + by)
     }
 
+    private var hasOtherDays: Bool {
+        guard isReady, let d = model.atlas.detail(tripID) else { return false }
+        return Day(start, in: "GMT") != d.firstDay || Day(end, in: "GMT") != d.lastDay
+    }
+
     private func read() {
         guard !isReady, let d = model.atlas.detail(tripID) else { return }
         isReady = true
@@ -802,8 +836,8 @@ struct EditTripSheet: View {
     }
 
     private func remove() {
-        let free = model.atlas.journeys(in: tripID).map { j in var j = j; j.tripID = nil; return j }, id = tripID
-        model.perform { try $0.save(journeys: free); try $0.delete(trips: [id]) }
+        let id = tripID
+        model.perform { try $0.removeTrip(id) }
         dismiss()
         removed()
     }

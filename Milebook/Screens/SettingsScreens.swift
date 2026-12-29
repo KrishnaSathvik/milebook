@@ -14,6 +14,8 @@ private struct GroupTitle: View {
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @State private var notificationsDenied = false
+    /// Nobody gets a recap before the iPhone may send something, so its switch is only on after that.
+    @State private var isAllowed = true
     @State private var photosDenied = false
 
     var body: some View {
@@ -45,7 +47,7 @@ struct SettingsScreen: View {
             Hairline()
             SwitchRow(title: "Memories", detail: "What you did on this day in other years", isOn: asking($settings.tellsMemories))
             Hairline()
-            SwitchRow(title: "Year recap", detail: "Once, at the end of December", isOn: asking($settings.tellsRecap))
+            SwitchRow(title: "Year recap", detail: "Once, at the end of December", isOn: asking($settings.tellsRecap, isAllowed: isAllowed))
             Hairline()
             if notificationsDenied {
                 VStack(alignment: .leading, spacing: 0) {
@@ -118,11 +120,11 @@ struct SettingsScreen: View {
     private var privatePlaces: String { let n = model.atlas.places.values.count(where: \.isPrivate); return n == 0 ? "None" : n.formatted() }
 
     /// A switch that asks the iPhone first.
-    private func asking(_ value: Binding<Bool>) -> Binding<Bool> {
-        Binding { value.wrappedValue } set: { on in
+    private func asking(_ value: Binding<Bool>, isAllowed isKnown: Bool = true) -> Binding<Bool> {
+        Binding { value.wrappedValue && isKnown } set: { on in
             value.wrappedValue = on
             Task {
-                if on { let isAllowed = await Reminders.ask(); if !isAllowed { notificationsDenied = true } }
+                if on { isAllowed = await Reminders.ask(); if !isAllowed { notificationsDenied = true } }
                 await Reminders.plan(model)
             }
         }
@@ -130,7 +132,8 @@ struct SettingsScreen: View {
 
     private func check() async {
         let s = model.settings
-        let isAllowed = await Reminders.isAllowed()
+        isAllowed = await Reminders.isAllowed()
+        if s.isTesting { isAllowed = true }
         notificationsDenied = (s.tellsJourneys || s.tellsMemories) && !isAllowed
         #if DEBUG
         if s.isTesting, UserDefaults.standard.bool(forKey: "mbDenied") { notificationsDenied = true }
@@ -148,15 +151,15 @@ struct PrivacyScreen: View {
         @Bindable var settings = model.settings
         TitledPage(title: "Privacy", detail: "Your travels, photos and journal are kept on this iPhone. There is no account, and nobody at Milebook can see them.") {
             Hairline()
-            SwitchRow(title: "Load maps", detail: "Maps come from the internet. The companies that send them can see which area you look at, but not your routes.", isOn: $settings.loadsMaps).padding(.vertical, 8)
+            SwitchRow(title: "Load maps", detail: "Maps come from the internet. The companies that send them can tell which areas you look at. When you add a journey, Apple gets its two ends to find the road.", isOn: $settings.loadsMaps).padding(.vertical, 8)
             Hairline()
-            SwitchRow(title: "Look up place names", detail: "Milebook asks Apple for the name of a place or the road to it. Without this, places are named after the nearest town.", isOn: $settings.looksUpNames).padding(.vertical, 8)
+            SwitchRow(title: "Find addresses", detail: "When you search for a place, what you type goes to Apple. Without this, you can still find towns.", isOn: $settings.looksUpNames).padding(.vertical, 8)
             Hairline()
             GroupTitle(text: "What Milebook may use")
             Hairline()
             Button { openSettings() } label: { LinkRow(title: "Location, photos and motion", value: "iPhone Settings") }.buttonStyle(RowButtonStyle())
             Hairline()
-            Text("If you use your photos in Milebook, it looks at when and where they were taken, so it can show them on the right day. It keeps copies only of photos you add yourself. Nothing in your photo library is changed.")
+            Text("If you use your photos in Milebook, it looks at when and where they were taken, so it can show them on the right day. On this iPhone, it also picks the ones that look best. It keeps copies only of photos you add yourself. Nothing in your photo library is changed.")
                 .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row)
             GroupTitle(text: "iPhone backup")
             Text("If you back up this iPhone to iCloud or a computer, your travels are in that backup too. The files you added are not, because they are large.")
@@ -173,6 +176,7 @@ struct PrivacyScreen: View {
                     guard await Lock.ask("Delete all of your travels") else { return }
                     isDeleting = true
                     await model.deleteEverything()
+                    isDeleting = false
                 }
             }
             Button("Make a backup first") { model.go(.export) }
@@ -266,8 +270,14 @@ struct ImportsScreen: View {
                 }
             }
             Button("Keep it", role: .cancel) {}
-        } message: { _ in Text("Its journeys and their miles go with it. To get them back, add it again.") }
+        } message: { s in
+            Text(s.kind == .byHand || s.kind == .recordedHere ? "Its journeys and their miles are deleted. This can't be undone."
+                 : files > 1 ? "Its journeys and their miles go with it, also the days that your other files have too. To get them back, add the files again."
+                 : "Its journeys and their miles go with it. To get them back, add it again.")
+        }
     }
+
+    private var files: Int { model.atlas.sources.count { $0.kind == .googleTimeline || $0.kind == .routeFile || $0.kind == .backup } }
 
     private func count(_ n: Int, _ s: Source, _ atlas: Atlas) -> String {
         if n == 0 { let v = atlas.visits.count { $0.sourceID == s.id }; return v == 1 ? "1 place" : "\(v.formatted()) places" }
@@ -302,7 +312,7 @@ struct ExportScreen: View {
     var body: some View {
         TitledPage(title: "Save a copy", detail: "Your travels belong to you. Keep a copy, move to another iPhone, or use them in other apps.") {
             GroupTitle(text: "Backup").padding(.top, -24)
-            Text("One file with all your journeys, trips, photos and journal. Open it in Milebook to get everything back.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, 8)
+            Text("One file with all your journeys, trips, photos and journal. To get everything back, tap the file in the Files app and share it to Milebook.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, 8)
             Hairline()
             SwitchRow(title: "Lock it with a password", detail: hasPassword ? "Nobody can open the file without it, and nobody can reset it. Write it down." : nil, isOn: $hasPassword)
             if hasPassword {
@@ -319,8 +329,8 @@ struct ExportScreen: View {
             GroupTitle(text: "For other apps").padding(.top, -14)
             Hairline()
             row("Spreadsheet", "Opens in Excel or Google Sheets", "tablecells", .csv)
-            row("Routes for sports apps", "A GPX file, which most can open", "point.topleft.down.to.point.bottomright.curvepath", .gpx)
-            row("Routes for map software", "A GeoJSON file, for drawing maps", "map", .geoJSON)
+            row("Routes for sports apps", "Opens in most hiking and running apps", "point.topleft.down.to.point.bottomright.curvepath", .gpx)
+            row("Routes for map software", "For people who make their own maps", "map", .geoJSON)
             if model.atlas.isEmpty { Text("There is nothing to save yet.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row) } else {
                 Text("These files hold every place you have been, private places included. Send them only to people you trust.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row)
             }
@@ -364,7 +374,9 @@ struct ExportScreen: View {
                     case .geoJSON: (data, name) = (try Export.geoJSON(atlas, try store.allRoutes()), "Milebook \(stamp).geojson")
                     case .backup:
                         let photos = PhotoFiles.all(Set((atlas.trips.map(\.coverPhoto) + atlas.entries.map(\.photo) + atlas.journeys.flatMap { $0.stops.map(\.photo) }).compactMap { $0 }))
-                        let plain = try Backup(atlas: atlas, routes: try store.allRoutes(), photos: photos, at: .now).json()
+                        var all = Backup(atlas: atlas, routes: try store.allRoutes(), photos: photos, at: .now)
+                        (all.deletedTimes, all.looseJourneys) = try store.takenAway()
+                        let plain = try all.json()
                         (data, name) = (try password.map { try LockedBackup.lock(plain, password: $0) } ?? plain, "Milebook backup \(stamp).\(password == nil ? "json" : "milebook")")
                     }
                     let url = URL.temporaryDirectory.appending(path: name)

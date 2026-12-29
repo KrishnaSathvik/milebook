@@ -39,7 +39,9 @@ final class AppModel {
     let showsExampleNote: Bool
     /// Another day for "On this day" while taking pictures.
     let today: Day
-    @ObservationIgnored let store: TravelStore?
+    @ObservationIgnored private(set) var store: TravelStore?
+    /// Which sheets are open, the newest last: something that went wrong is told on top of them.
+    var sheets: [UUID] = []
     @ObservationIgnored private var keptRoutes: [UUID: [RoutePiece]] = [:]
     @ObservationIgnored private var keptProfiles: [UUID: ElevationProfile] = [:]
 
@@ -54,12 +56,7 @@ final class AppModel {
             settings.tracks = arguments.bool(forKey: "mbTracks")
             if let unit = arguments.string(forKey: "mbUnits") { settings.units = .init(rawValue: unit) ?? .automatic }
         }
-        do {
-            store = testing && !arguments.bool(forKey: "mbKeep") ? try .inMemory() : try .onDisk(folder: testing ? Folder.base.appending(path: "Testing") : Folder.travels)
-        } catch {
-            store = nil
-            problem = "Your travels could not be opened. Close Milebook and open it again."
-        }
+        store = Self.openStore()
         if testing && arguments.bool(forKey: "mbExample") { try? store?.loadExample() }
         #if DEBUG
         if testing && arguments.bool(forKey: "mbMine") { SamplePhotos.loadTravels(into: store) }
@@ -67,6 +64,8 @@ final class AppModel {
         importer.model = self
         tracker.model = self
         photos.model = self
+        // A drive that was going on goes on before the first new position comes in.
+        tracker.load()
         Task {
             await reload()
             #if DEBUG
@@ -86,6 +85,22 @@ final class AppModel {
         }
     }
 
+    private static func openStore() -> TravelStore? {
+        let testing = AppSettings.shared.isTesting
+        return testing && !UserDefaults.standard.bool(forKey: "mbKeep") ? try? TravelStore.inMemory() : try? TravelStore.onDisk(folder: testing ? Folder.base.appending(path: "Testing") : Folder.travels)
+    }
+
+    /// Milebook comes to the front. When the system started it before the iPhone was unlocked for the first time, nothing could be read yet.
+    func comeBack() async {
+        guard store == nil else { return }
+        settings.readAgain()
+        store = Self.openStore()
+        guard store != nil else { problem = "Your travels could not be opened. Close Milebook and open it again."; return }
+        tracker.load()
+        await reload()
+        tracker.wakeUp()
+    }
+
     // MARK: Reading
 
     func reload() async {
@@ -102,9 +117,9 @@ final class AppModel {
 
     /// The lines of a few journeys. Quick enough to ask for while a screen is drawn.
     func routes(_ ids: [UUID]) -> [UUID: [RoutePiece]] {
+        if keptRoutes.count > 400, ids.contains(where: { keptRoutes[$0] == nil }) { keptRoutes = [:] }
         let missing = ids.filter { keptRoutes[$0] == nil }
         if !missing.isEmpty, let read = try? store?.routes(of: missing) {
-            if keptRoutes.count > 400 { keptRoutes = [:] }
             for id in missing { keptRoutes[id] = read[id] ?? [] }
         }
         return Dictionary(uniqueKeysWithValues: ids.uniqued().map { ($0, keptRoutes[$0] ?? []) })
@@ -133,11 +148,12 @@ final class AppModel {
     func change<T: Sendable>(_ work: @escaping @Sendable (TravelStore) throws -> T) async -> T? {
         guard let store else { return nil }
         do {
-            let result = try await Task.detached(priority: .userInitiated) { try work(store) }.value
+            let result = try await Task.detached(priority: .userInitiated) { try store.alone { try work(store) } }.value
             await reload()
             return result
         } catch {
-            problem = "That could not be saved. Nothing was changed."
+            await reload()
+            problem = "That could not be saved. Free some space on your iPhone and try again."
             return nil
         }
     }
@@ -205,9 +221,14 @@ final class AppModel {
     }
 
     func deleteEverything() async {
-        tracker.turnOff()
-        await change { try $0.deleteEverything() }
+        // Nothing else goes until the travels are really gone.
+        guard await change({ try $0.deleteEverything(); return true }) != nil else { return }
+        tracker.turnOff(discards: true)
         for folder in [Folder.originals, Folder.photos, Folder.elevation] { try? FileManager.default.removeItem(at: folder) }
+        // Pictures and files that were shared, and the lines of the big map.
+        for folder in [URL.temporaryDirectory, URL.temporaryDirectory.appending(path: "styles")] {
+            for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where !file.hasDirectoryPath && file.lastPathComponent != "empty.json" { try? FileManager.default.removeItem(at: file) }
+        }
         Reminders.cancelAll()
         settings.forgetEverything()
         (startPath, paths, tab) = ([], [:], .home)

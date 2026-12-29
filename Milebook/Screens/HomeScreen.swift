@@ -113,7 +113,7 @@ struct HomeScreen: View {
         .padding(.bottom, 17)
     }
 
-    private func hasRoute(_ detail: TripDetail) -> Bool { detail.legs.contains { !model.route($0.id).isEmpty } }
+    private func hasRoute(_ detail: TripDetail) -> Bool { detail.legs.contains { !$0.journey.leftOut && !model.route($0.id).isEmpty } }
 
     private var rows: some View {
         let atlas = model.atlas, waiting = atlas.totals.waitingForCheck
@@ -121,6 +121,9 @@ struct HomeScreen: View {
             Hairline()
             if waiting > 0 {
                 row("Review journeys", waiting == 1 ? "1 to check" : "\(waiting.formatted()) to check", .review, "home-review")
+            } else if case let out = atlas.journeys.count(where: \.leftOut), out > 0 {
+                // The way back for what was left out.
+                row("Review journeys", "\(out.formatted()) left out", .review, "home-review")
             }
             if !atlas.trips.isEmpty { row("All trips", atlas.trips.count.formatted(), .trips, "home-trips") }
             row("Memories", atlas.memories(on: model.today).isEmpty ? "" : "On this day", .memories, "home-memories")
@@ -154,14 +157,15 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: MB.Spacing.tight) {
                 Text("No travels yet").mbType(.tripName).foregroundStyle(MB.Colors.textPrimary)
                     .accessibilityAddTraits(.isHeader)
-                Text(model.settings.tracks ? "Your next journey shows up here by itself. You can also bring in the travels you already have."
+                Text(model.tracker.works ? "Your next journey shows up here by itself. You can also bring in the travels you already have."
+                     : model.settings.tracks ? "Tracking is on, but your iPhone doesn't let Milebook see where you are. You can still bring in the travels you already have."
                      : "Bring in the travels you already have, or look at an example first. The example is made up, and you can remove it at any time.")
                     .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                 VStack(spacing: MB.Spacing.row) {
                     Button("Add past travels") { model.go(.bringHistory) }
                         .buttonStyle(.main).accessibilityIdentifier("bring-history")
-                    if !model.settings.tracks {
-                        Button("Turn on tracking") { model.go(.tracking) }.buttonStyle(.outline).accessibilityIdentifier("turn-on")
+                    if !model.tracker.works {
+                        Button(model.settings.tracks ? "Fix tracking" : "Turn on tracking") { model.go(.tracking) }.buttonStyle(.outline).accessibilityIdentifier("turn-on")
                     }
                     Button("See an example") { withAnimation { model.loadExample() } }
                         .buttonStyle(.outline).accessibilityIdentifier("see-example")
@@ -181,7 +185,7 @@ struct MapCard: View {
     let overline: String
 
     var body: some View {
-        let route = model.trip(detail.trip.id)?.legs.flatMap(\.route) ?? [], shape = RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous)
+        let route = model.trip(detail.trip.id)?.route ?? [], shape = RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             if !route.isEmpty {
                 RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26).frame(height: 172)

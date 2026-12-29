@@ -181,7 +181,8 @@ struct TimelineScreen: View {
         }
     }
 
-    private func moving(_ journeys: [Journey]) -> String { travelTime(journeys) }
+    /// Only what is in the miles beside it.
+    private func moving(_ journeys: [Journey]) -> String { travelTime(journeys.filter { $0.counted.total > 0 }) }
 }
 
 /// "3 h 5 min driving", or without the way of traveling when there were several.
@@ -214,7 +215,7 @@ struct DayList: View {
     var body: some View {
         let items = items
         if items.isEmpty {
-            Text("Nothing is known about this day.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+            Text(model.atlas.journeys(on: day).isEmpty ? "Nothing is known about this day." : "You left out what you did on this day. You find it in Review journeys, under Left out.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
         }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(items) { item in
@@ -349,10 +350,12 @@ struct SearchSheet: View {
     @Environment(\.dismiss) private var dismiss
     let open: (Day) -> Void
     @State private var text = ""
+    @State private var hits = Atlas.Hits()
+    @State private var isLooking = false
     @FocusState private var isTyping: Bool
 
     var body: some View {
-        let hits = model.atlas.search(text), date = day(in: text)
+        let date = day(in: text)
         VStack(spacing: 0) {
             SheetTop(title: "Search")
             SearchField(prompt: "A trip, a place or a date", text: $text).focused($isTyping).padding(.horizontal, MB.Spacing.margin).padding(.bottom, MB.Spacing.tight)
@@ -370,7 +373,7 @@ struct SearchSheet: View {
                             if let last { open(last); dismiss() }
                         }
                     }
-                    if hits.trips.isEmpty && hits.places.isEmpty && date == nil {
+                    if hits.trips.isEmpty && hits.places.isEmpty && date == nil && !isLooking {
                         Text(text.trimmingCharacters(in: .whitespaces).isEmpty ? "Try a city, a state, the name of a trip, or a date like March 4, 2025." : "Nothing found. Try a shorter word.")
                             .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.vertical, MB.Spacing.margin)
                     }
@@ -381,6 +384,14 @@ struct SearchSheet: View {
         }
         .milebookSheet()
         .onAppear { isTyping = true }
+        .onChange(of: text) { isLooking = !text.trimmingCharacters(in: .whitespaces).isEmpty }
+        // Looks through many years away from the screen, once the typing stops for a moment.
+        .task(id: text) {
+            let atlas = model.atlas, words = text
+            if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
+            let found = await Task.detached { atlas.search(words) }.value
+            if !Task.isCancelled { (hits, isLooking) = (found, false) }
+        }
     }
 
     private func result(_ symbol: String, _ title: String, _ detail: String, action: @escaping () -> Void) -> some View {

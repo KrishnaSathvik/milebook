@@ -22,8 +22,7 @@ public enum ImportFile {
         guard start.hasPrefix("{") || start.hasPrefix("[") else { throw ImportProblem.unknownFormat }
         let pieces = JSONPieces(data: data)
         if start.hasPrefix("{"), pieces.outline()?.keys.contains("milebook") == true {
-            guard let backup = Backup(json: data) else { throw ImportProblem.unknownFormat }
-            return .backup(backup)
+            return .backup(try Backup(json: data))
         }
         if let format = try GoogleTimeline.format(of: pieces) {
             let history = GoogleTimeline.read(pieces, format, progress: progress)

@@ -129,7 +129,7 @@ extension Atlas {
             busiestMonth: (1...12).max { (totals.byMonth[year * 100 + $0]?.total ?? 0) < (totals.byMonth[year * 100 + $1]?.total ?? 0) },
             newCountries: counts.countries.filter { $0.first.year == year }.map(\.code), newStates: counts.states.filter { $0.first.year == year }.map(\.code),
             newParks: counts.parks.filter { $0.first.year == year }.map(\.code), newCities: counts.cities.count { $0.first.year == year },
-            countries: visited(\.country), states: visited { $0.country == "US" ? $0.region : nil },
+            countries: visited(\.country), states: visited { $0.country == "US" && $0.region != "DC" ? $0.region : nil },
             longest: mine.filter { $0.fromPlaceID != nil }.max { $0.counted.total < $1.counted.total }, bestTrip: best, trips: inYear)
     }
 

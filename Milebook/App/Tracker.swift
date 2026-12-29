@@ -42,6 +42,8 @@ import UserNotifications
     var isRecording: Bool { recorder.isMoving }
     var isPaused: Bool { recorder.isPaused }
     var isOn: Bool { AppSettings.shared.tracks }
+    /// On, and the iPhone lets it do its work.
+    var works: Bool { isOn && (permission == .always || permission == .whileOpen) }
     /// No position for a while, although you were moving: a tunnel, a garage, a plane. Waiting at a light is not that.
     var hasNoSignal: Bool { isRecording && !isPaused && !isSample && wasMoving && now.timeIntervalSince(latest?.time ?? recorder.startedAt ?? now) > 90 }
     var seconds: TimeInterval { recorder.seconds(now: now) }
@@ -57,10 +59,17 @@ import UserNotifications
 
     // MARK: On and off
 
+    /// Reads the journey that was going on, before anything else happens.
+    func load() {
+        guard !isSample, let kept = (try? model?.store?.note("recorder")).flatMap({ $0 }), let r = try? JSONDecoder().decode(Recorder.self, from: kept) else { return }
+        recorder = r
+    }
+
     /// Called when the app starts, also when the system starts it in the background because the phone moved.
     func wakeUp() {
         guard !isSample else { return }
-        if let kept = (try? model?.store?.note("recorder")).flatMap({ $0 }), let r = try? JSONDecoder().decode(Recorder.self, from: kept) { recorder = r }
+        // A drive that ended while Milebook was closed is over, and a new one must not become part of it.
+        if recorder.check(now: .now) == .arrived { finish() } else { keepFinished() }
         readPermission()
         if isRecording { goPrecise() } else if isOn { listen() }
     }
@@ -79,14 +88,18 @@ import UserNotifications
         }
     }
 
-    func turnOff() {
+    /// - Parameter discards: Forgets the journey that is going on. Otherwise it ends here and is saved.
+    func turnOff(discards: Bool = false) {
         AppSettings.shared.tracks = false
-        if isRecording { recorder.discard() }
-        rest()
+        // One that was started by hand goes on until it is ended by hand.
+        let goesOn = isRecording && recorder.isManual && !discards
+        if isRecording && !goesOn { if discards { recorder.discard() } else { recorder.end(at: .now); finish() } }
+        if !goesOn { rest() }
         manager.stopMonitoringSignificantLocationChanges()
         manager.stopMonitoringVisits()
         for r in manager.monitoredRegions { manager.stopMonitoring(for: r) }
-        recorder = Recorder()
+        if !goesOn { recorder = Recorder() }
+        if discards { finished = [] }
         save()
     }
 
@@ -253,34 +266,58 @@ import UserNotifications
     func save() {
         guard !isSample else { return }
         unsaved = 0
-        try? model?.store?.save(note: "recorder", try? JSONEncoder().encode(recorder))
+        // A long drive has thousands of positions, so they are written away from the screen, one after the other.
+        guard let store = model?.store else { return }
+        let now = recorder
+        Self.writer.async { try? store.save(note: "recorder", try? JSONEncoder().encode(now)) }
     }
+
+    private static let writer = DispatchQueue(label: "recorder", qos: .userInitiated)
 
     func comeBack() {
         now = .now
         readPermission()
-        if isRecording { goPrecise() }
+        if isRecording { goPrecise() } else { keepFinished() }
     }
 
     private func finish() {
         if let last = lastActivity { recorder.hint(last.mode, seconds: Date.now.timeIntervalSince(last.since)); lastActivity = nil }
         let raw = recorder.takeFinished()
+        // Kept as it was recorded until it is one of the journeys, so a full or a busy iPhone loses nothing.
+        if let raw { finished.append(raw) } else { wasTooShort = true }
+        if let store = model?.store, raw != nil { try? store.save(note: "finished", try? JSONEncoder().encode(finished)) }
         save()
         if isOn { watchesUntil = .now.addingTimeInterval(180) } else { rest() }
-        guard let raw, let model else { wasTooShort = true; return }
+        keepFinished()
+    }
+
+    @ObservationIgnored private var finished: [RawHistory] = []
+    @ObservationIgnored private var isKeeping = false
+
+    /// Makes journeys out of what was recorded, also out of what could not be saved the last time.
+    private func keepFinished() {
+        guard let model, let store = model.store, !isKeeping else { return }
+        if finished.isEmpty, let kept = (try? store.note("finished")).flatMap({ $0 }) { finished = (try? JSONDecoder().decode([RawHistory].self, from: kept)) ?? [] }
+        guard !finished.isEmpty else { return }
+        isKeeping = true
         Task {
+            defer { isKeeping = false }
             // The app may be in the background, with only a few seconds to finish.
             let time = UIApplication.shared.beginBackgroundTask()
-            let known = Set(model.atlas.journeys.map(\.id))
-            var source = AppModel.recordedHere
-            source.importedAt = .now
-            let from = source
-            _ = await model.change { try $0.add(raw, from: from) }
-            let new = model.atlas.journeys.last { !known.contains($0.id) && $0.sourceID == from.id }
-            savedJourney = new?.id
-            wasTooShort = new == nil
-            if let new, AppSettings.shared.tellsJourneys { Reminders.tell(journey: new, model) }
-            UIApplication.shared.endBackgroundTask(time)
+            defer { UIApplication.shared.endBackgroundTask(time) }
+            while let raw = finished.first {
+                let known = Set(model.atlas.journeys.map(\.id))
+                var source = AppModel.recordedHere
+                source.importedAt = .now
+                let from = source
+                guard await model.change({ try $0.add(raw, from: from) }) != nil else { return }
+                finished.removeFirst()
+                try? store.save(note: "finished", finished.isEmpty ? nil : try? JSONEncoder().encode(finished))
+                let new = model.atlas.journeys.last { !known.contains($0.id) && $0.sourceID == from.id }
+                savedJourney = new?.id
+                wasTooShort = new == nil
+                if let new, AppSettings.shared.tellsJourneys { Reminders.tell(journey: new, model) }
+            }
         }
     }
 
@@ -352,7 +389,7 @@ enum Reminders {
         }
         if settings.tellsRecap {
             let year = model.today.year, content = UNMutableNotificationContent()
-            content.title = "Your \(year) is ready"
+            content.title = "Your \(year) recap is ready"
             content.body = "See the miles, the places and the longest journey of the year."
             content.userInfo = ["recap": "\(year)"]
             if !model.atlas.isEmpty { await add("recap-\(year)", content, Day(year: year, month: 12, day: 28), hour: 10) }
@@ -366,5 +403,8 @@ enum Reminders {
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: when))
     }
 
-    static func cancelAll() { UNUserNotificationCenter.current().removeAllPendingNotificationRequests() }
+    static func cancelAll() {
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+    }
 }

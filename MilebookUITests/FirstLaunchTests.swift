@@ -225,7 +225,7 @@ final class FirstLaunchTests: XCTestCase {
         pickPhoto(app)
         XCTAssertTrue(app.buttons["Change"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         find(app, "poster-photo").tap()
-        app.buttons["Take the photo off"].firstMatch.tap()
+        app.buttons["Remove photo"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Add a photo"].firstMatch.waitForExistence(timeout: 5))
         find(app, "back").tap()
 
@@ -260,7 +260,8 @@ final class FirstLaunchTests: XCTestCase {
     }
 
     /// Somebody who lets Milebook see one photo that is not from a trip.
-    func testLettingMilebookSeeOnePhoto() {
+    /// Runs before the other tests with photos put a trip's photos into the library.
+    func testChoosingOnePhotoForMilebook() {
         let app = launchForPhotos("none")
         reach(app, "use-photos").tap()
         answerPhotos("Limit")

@@ -71,4 +71,6 @@ public enum ImportProblem: Error, Equatable, Sendable {
     case wrongPassword
     /// A route with no dates in it: the person has to say when it was.
     case needsDate
+    /// A backup from a later Milebook than this one.
+    case newerBackup
 }

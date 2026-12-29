@@ -158,8 +158,8 @@ private struct ReviewCard: View {
                 .frame(width: 136, height: 124)
                 .clipShape(RoundedRectangle(cornerRadius: MB.Radius.button, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(j.needsCheck || j.leftOut ? reason.title : model.atlas.title(j)).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
-                if j.needsCheck || j.leftOut { Text(model.atlas.title(j)).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary) }
+                Text(j.checkReason != nil && (j.needsCheck || j.leftOut) ? reason.title : model.atlas.title(j)).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
+                if j.checkReason != nil && (j.needsCheck || j.leftOut) { Text(model.atlas.title(j)).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary) }
                 Text(miles).mbType(.legTitle).foregroundStyle(MB.Colors.textPrimary).padding(.top, 6)
                 Text(date).mbType(.label).foregroundStyle(MB.Colors.textSecondary)
             }
@@ -204,10 +204,10 @@ struct CheckScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     map(j, route)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(reason.title).mbType(.coverTitle).foregroundStyle(MB.Colors.textPrimary)
+                        Text(isMine(j) ? model.atlas.title(j) : reason.title).mbType(.coverTitle).foregroundStyle(MB.Colors.textPrimary)
                             .accessibilityAddTraits(.isHeader)
                             .padding(.top, 14)
-                        Text(explanation(j, reason)).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 3).padding(.bottom, 19)
+                        Text(isMine(j) ? "You left this journey out of your totals. You can count it again." : explanation(j, reason)).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 3).padding(.bottom, 19)
                         Hairline()
                         numbers(j, reason)
                         Hairline()
@@ -227,7 +227,7 @@ struct CheckScreen: View {
                 TextField(model.text.unit == .miles ? "Miles" : "Kilometers", text: $typed).keyboardType(.decimalPad)
                 Button("Cancel", role: .cancel) {}
                 Button("Save") {
-                    guard let value = number(typed), value > 0, value < 30_000 else { model.problem = "Type the distance as a number, like 3.8."; return }
+                    guard let value = typedNumber(typed), value > 0, value < 30_000 else { model.problem = "Type the distance as a number, like 3.8."; return }
                     model.count(j, meters: value * model.text.unit.meters, typed: true, mode: mode)
                     dismiss()
                 }
@@ -236,6 +236,9 @@ struct CheckScreen: View {
             TitledPage(title: "This journey is gone", detail: "It was removed from your travels.") { EmptyView() }
         }
     }
+
+    /// Nothing is wrong with it. The person left it out.
+    private func isMine(_ j: Journey) -> Bool { j.leftOut && j.checkReason == nil }
 
     private func map(_ j: Journey, _ route: [RoutePiece]) -> some View {
         let from = model.atlas.place(j.fromPlaceID), to = model.atlas.place(j.toPlaceID)
@@ -314,22 +317,23 @@ struct CheckScreen: View {
             Button("Keep only one") { model.leaveOut([j]); dismiss() }.buttonStyle(.main).accessibilityIdentifier("keep-one")
             Button("Keep both") { model.count(j); dismiss() }.buttonStyle(.outline).accessibilityIdentifier("keep-both")
         default:
-            Button("\(reason == .missingRoute ? "Count" : "Use") \(model.text.short(j.distance.total))") { model.count(j, mode: mode); dismiss() }
+            Button("\(reason == .missingRoute || isMine(j) ? "Count" : "Use") \(model.text.short(j.distance.total))") { model.count(j, mode: mode); dismiss() }
                 .buttonStyle(.main).accessibilityIdentifier("use-distance")
             Button("Enter distance") { typed = ""; types = true }.buttonStyle(.outline).accessibilityIdentifier("enter-distance")
-            if j.leftOut {
+            if j.leftOut && !isMine(j) {
                 Text("This journey is left out of your totals.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 6)
-            } else {
+            } else if !j.leftOut {
                 Button("Leave out of totals") { model.leaveOut([j]); dismiss() }.buttonStyle(.outline).accessibilityIdentifier("leave-out")
             }
         }
     }
+}
 
-    private func number(_ text: String) -> Double? {
-        let f = NumberFormatter()
-        f.numberStyle = .decimal
-        return f.number(from: text)?.doubleValue ?? Double(text.replacingOccurrences(of: ",", with: "."))
-    }
+/// A number as people type it: "1,377" is more than a thousand, and "3,8" is almost four where that is how it is written.
+func typedNumber(_ text: String) -> Double? {
+    let f = NumberFormatter()
+    f.numberStyle = .decimal
+    return f.number(from: text.trimmingCharacters(in: .whitespaces))?.doubleValue ?? Double(text.replacingOccurrences(of: ",", with: "."))
 }
 
 /// Car, train, plane, walk and bike, and the rarer ones when you slide them over.

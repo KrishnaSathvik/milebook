@@ -13,7 +13,7 @@ struct ReplayTrack {
         let journeys: [Journey]
         switch what {
         case .journey(let id): journeys = [model.atlas.journey(id)].compactMap { $0 }
-        case .trip(let id): journeys = model.atlas.journeys(in: id)
+        case .trip(let id): journeys = model.atlas.journeys(in: id).filter { $0.counted.total > 0 }
         }
         let routes = model.routes(journeys.map(\.id)), playable = journeys.filter { !(routes[$0.id] ?? []).isEmpty }
         // Miles along the line decide where each journey begins, so the spot and the numbers stay together.
@@ -54,10 +54,10 @@ struct ReplayTrack {
         if legs.count == 1 { return await model.profile(legs[0].journey) }
         var parts: [(Leg, ElevationProfile)] = []
         for leg in legs.prefix(40) { if let p = await model.profile(leg.journey) { parts.append((leg, p)) } }
-        guard parts.count == legs.count else { return nil }
+        guard let last = parts.last, parts.count == legs.count else { return nil }
         return ElevationProfile(samples: (0..<600).map { i in
             let t = Double(i) / 599
-            let part = parts.first { t <= $0.0.to } ?? parts.last!
+            let part = parts.first { t <= $0.0.to } ?? last
             return part.1.height(at: part.0.to > part.0.from ? (t - part.0.from) / (part.0.to - part.0.from) : 0)
         })
     }
@@ -87,6 +87,7 @@ struct ReplayScreen: View {
                 VStack { Spacer(); panel(track) }
             } else if track != nil {
                 TitledPage(title: "Nothing to play", detail: "Milebook knows where this started and ended, but not the way in between.") { EmptyView() }
+                    .environment(\.colorScheme, .dark)
             }
         }
         .background(Color(red: 0.17, green: 0.176, blue: 0.192), ignoresSafeAreaEdges: .all)
@@ -187,9 +188,9 @@ struct ReplayScreen: View {
                 Text(progress(t)).mbType(.label).monospacedDigit().foregroundStyle(MB.Colors.textSecondary)
                 Spacer(minLength: 0)
                 Button { speed = speed >= 8 ? 1 : speed * 2 } label: {
-                    Text("\(Int(speed))×").mbType(.button).foregroundStyle(MB.Colors.textPrimary).frame(minWidth: 44, minHeight: 34, alignment: .trailing).contentShape(Rectangle())
+                    Text("\(Int(speed))×").mbType(.button).foregroundStyle(MB.Colors.textPrimary).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Speed \(Int(speed)) times")
+                .buttonStyle(.plain).padding(.vertical, -5).accessibilityLabel("Speed \(Int(speed)) times")
             }
             .padding(.top, 13)
             HStack(alignment: .center, spacing: 14) {
@@ -323,15 +324,24 @@ struct MapScreen: View {
         }
     }
 
+    private func hasRoute(_ play: Playable) -> Bool {
+        switch play {
+        case .journey(let id): !model.route(id).isEmpty
+        case .trip(let id): model.trip(id)?.route.isEmpty == false
+        }
+    }
+
     private func card(_ title: String, _ detail: String, _ page: Page, _ play: Playable) -> some View {
         HStack(spacing: MB.Spacing.row) {
-            Button { model.go(.replay(play)) } label: {
-                Image(systemName: "play.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(MB.Colors.onAccent).frame(width: 42, height: 42)
-                    .background(MB.Colors.accent, in: Circle())
+            if hasRoute(play) {
+                Button { model.go(.replay(play)) } label: {
+                    Image(systemName: "play.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(MB.Colors.onAccent).frame(width: 42, height: 42)
+                        .background(MB.Colors.accent, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Play \(title)")
+                .accessibilityIdentifier("map-play")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Play \(title)")
-            .accessibilityIdentifier("map-play")
             NavigationLink(value: page) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

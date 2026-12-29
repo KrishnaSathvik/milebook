@@ -21,7 +21,7 @@ public final class Atlas: Sendable {
 
     public let totals: Totals
     public let counts: PlaceCounts
-    /// Meters by day number. A journey over midnight is shared out by the hour.
+    /// Meters by day number. A journey belongs to the day it started, also when it goes on after midnight, so days add up to months and years.
     public let byDay: [Int: DistanceSum]
     /// Positions in `journeys` by the day they started, and by trip.
     private let onDay: [Int: [Int]]
@@ -53,15 +53,7 @@ public final class Atlas: Sendable {
             onDay[start, default: []].append(i)
             if let trip = j.tripID { inTrip[trip, default: []].append(i) }
             let counted = j.counted
-            guard counted.total > 0 else { continue }
-            let end = Day(j.endedAt, in: j.timeZone).number
-            let hours = j.endedAt.timeIntervalSince(j.startedAt) / 3600
-            guard end > start, hours > 4, end - start < 40 else { byDay[start, default: .zero] += counted; continue }
-            for n in start...end {
-                let from = max(Day(number: n).start(in: j.timeZone), j.startedAt), to = min(Day(number: n + 1).start(in: j.timeZone), j.endedAt)
-                let share = max(to.timeIntervalSince(from), 0) / 3600 / hours
-                byDay[n, default: .zero] += DistanceSum(recorded: counted.recorded * share, estimated: counted.estimated * share)
-            }
+            if counted.total > 0 { byDay[start, default: .zero] += counted }
         }
         var visitsOnDay: [Int: [Int]] = [:]
         for (i, v) in visits.enumerated() { visitsOnDay[Day(v.arrivedAt, in: v.timeZone).number, default: []].append(i) }
@@ -111,7 +103,8 @@ public final class Atlas: Sendable {
 
     public func review(_ list: ReviewList) -> [Journey] {
         journeys.filter { j in
-            guard j.checkReason != nil else { return false }
+            // Also the ones the person left out without anything being wrong with them, or there would be no way back.
+            guard j.checkReason != nil || j.leftOut else { return false }
             return switch list {
             case .all: true
             case .uncertain: j.needsCheck && !j.leftOut

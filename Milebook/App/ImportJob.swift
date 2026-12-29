@@ -21,47 +21,79 @@ import Observation
     /// What is being read, for the first line on the screen.
     private(set) var isPhotos = false
     @ObservationIgnored weak var model: AppModel?
-    @ObservationIgnored private var data = Data()
+    /// Files that need an answer first: a date, or a password.
+    @ObservationIgnored private var waiting: [(data: Data, name: String, needs: ImportProblem)] = []
+    /// What the other files brought, until every question is answered.
+    @ObservationIgnored private var outcomes: [ImportOutcome] = []
+    @ObservationIgnored private var unreadable = 0
 
     /// Reads one file, or a few route files at once.
     func open(_ urls: [URL]) {
         guard let model, let first = urls.first else { return }
+        if case .working = state { model.problem = "Milebook is still adding your other travels. Open this file again when it is done."; return }
         if model.path.last != .importing { model.go(.importing) }
         (state, name, isPhotos) = (.working(0), urls.count == 1 ? first.lastPathComponent : "\(urls.count) files", false)
+        (waiting, outcomes, unreadable) = ([], [], 0)
         Task {
-            var outcomes: [ImportOutcome] = [], problems = 0, last: Error?
+            var last: Error?
             for (i, url) in urls.enumerated() {
                 do {
-                    data = try await Task.detached(priority: .userInitiated) { try Self.read(url) }.value
-                    outcomes.append(try await add(data, name: url.lastPathComponent) { [weak self] p in
-                        self?.state = .working((Double(i) + p) / Double(urls.count))
-                    })
+                    let data = try await Task.detached(priority: .userInitiated) { try Self.read(url) }.value
+                    do {
+                        outcomes.append(try await add(data, name: url.lastPathComponent) { [weak self] p in
+                            self?.state = .working((Double(i) + p) / Double(urls.count))
+                        })
+                    } catch let problem as ImportProblem where problem == .needsDate || problem == .wrongPassword {
+                        waiting.append((data, url.lastPathComponent, problem))
+                    }
                 } catch {
-                    problems += 1
+                    unreadable += 1
                     last = error
-                    if urls.count == 1 { name = url.lastPathComponent }
                 }
             }
-            if outcomes.isEmpty, let last { fail(last) } else { await finish(outcomes, problems: problems) }
+            if outcomes.isEmpty, waiting.isEmpty, let last { fail(last) } else { await next() }
         }
     }
 
-    func add(date: Date) { again(date: date) }
+    /// Asks about the next file that needs it, or shows what came of all of them.
+    private func next() async {
+        guard let first = waiting.first else { await finish(outcomes, problems: unreadable); return }
+        name = first.name
+        state = first.needs == .needsDate ? .needsDate : .needsPassword(wrong: false)
+    }
+
+    func add(date: Date) { if let file = waiting.first { answered(file.data, date: date) } }
 
     func unlock(password: String) {
-        let locked = data
+        guard let locked = waiting.first?.data else { return }
         state = .working(0)
         Task {
             let opened = await Task.detached(priority: .userInitiated) { try? LockedBackup.open(locked, password: password) }.value
             guard let opened else { state = .needsPassword(wrong: true); return }
-            data = opened
-            again(date: nil)
+            answered(opened, date: nil)
+        }
+    }
+
+    /// The question about the first file is answered.
+    private func answered(_ data: Data, date: Date?) {
+        state = .working(0)
+        Task {
+            do {
+                outcomes.append(try await add(data, name: name, date: date) { [weak self] in self?.state = .working($0) })
+                waiting.removeFirst()
+                await next()
+            } catch {
+                waiting.removeFirst()
+                unreadable += 1
+                if waiting.isEmpty && outcomes.isEmpty { fail(error) } else { await next() }
+            }
         }
     }
 
     /// Adds places from the photo library.
     func add(photos raw: RawHistory) {
         guard let model else { return }
+        if case .working = state { model.problem = "Milebook is still adding your other travels. Try again when it is done."; return }
         (state, name, isPhotos) = (.working(0.3), "Photos", true)
         if model.path.last != .importing { model.go(.importing) }
         Task {
@@ -75,17 +107,9 @@ import Observation
     }
 
     func stop() {
-        (state, data) = (.idle, Data())
-    }
-
-    private func again(date: Date?) {
-        state = .working(0)
-        Task {
-            do {
-                let outcome = try await add(data, name: name, date: date) { [weak self] in self?.state = .working($0) }
-                await finish([outcome], problems: 0)
-            } catch { fail(error) }
-        }
+        // Some of the files may be in already, although one was given up.
+        if !outcomes.isEmpty, let model { Task { await model.reload() } }
+        (state, waiting, outcomes, unreadable) = (.idle, [], [], 0)
     }
 
     private func add(_ data: Data, name: String, date: Date? = nil, progress: @escaping @MainActor (Double) -> Void) async throws -> ImportOutcome {
@@ -110,7 +134,7 @@ import Observation
     private func finish(_ outcomes: [ImportOutcome], problems: Int) async {
         guard let model else { return }
         await model.reload()
-        data = Data()
+        (waiting, self.outcomes, unreadable) = ([], [], 0)
         guard var all = outcomes.first else { return }
         for o in outcomes.dropFirst() {
             all.report.journeys += o.report.journeys
@@ -133,6 +157,7 @@ import Observation
         case .wrongPassword: state = .needsPassword(wrong: false)
         case .zip: state = .failed("This file is packed", "Tap it once in the Files app to unpack it, then choose the file that comes out.")
         case .empty: state = .failed("There is nothing in this file", "Export your Timeline again on the phone that has your Google history, then choose the new file.")
+        case .newerBackup: state = .failed("This backup is from a newer Milebook", "Update Milebook in the App Store, then open the backup again.")
         case .noTravels: state = .failed("This file holds settings, not travels", "Look in the same folder for a file called Timeline.json, location-history.json or Records.json, and choose that one.")
         case .unknownFormat: state = .failed("Milebook can't read this file", "Choose the file from Google Timeline, or a route saved from another app. Route files end in .gpx, .kml or .geojson.")
         case nil: state = .failed("The file could not be opened", "Check that it is still in the Files app and that your iPhone has free space, then try again.")
@@ -145,7 +170,7 @@ import Observation
         var result: Result<Data, Error> = .failure(CocoaError(.fileReadUnknown)), problem: NSError?
         // A file in iCloud Drive is downloaded first.
         NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &problem) { real in
-            result = Result { try Data(contentsOf: real) }
+            result = Result { try Data(contentsOf: real, options: .mappedIfSafe) }
         }
         if let problem { throw problem }
         return try result.get()

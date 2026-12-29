@@ -470,7 +470,7 @@ struct SpotScreen: View {
     private var days: [Day] {
         let atlas = model.atlas
         if case .airport = spot {
-            return Set(atlas.journeys.filter { $0.mode == .plane && [atlas.place($0.fromPlaceID), atlas.place($0.toPlaceID)].contains { $0.map(isHere) ?? false } }.map(\.day)).sorted(by: >)
+            return Set(atlas.journeys.filter { $0.mode == .plane && !$0.leftOut && !$0.needsCheck && [atlas.place($0.fromPlaceID), atlas.place($0.toPlaceID)].contains { $0.map(isHere) ?? false } }.map(\.day)).sorted(by: >)
         }
         return Set(atlas.visits.filter { !$0.onlyPassedThrough && atlas.place($0.placeID).map(isHere) ?? false }.map { Day($0.arrivedAt, in: $0.timeZone) }).sorted(by: >)
     }

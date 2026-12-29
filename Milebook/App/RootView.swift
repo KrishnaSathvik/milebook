@@ -31,17 +31,31 @@ struct RootView: View {
         .sheet(isPresented: .init(get: { model.testSheet != nil }, set: { if !$0 { model.testSheet = nil } })) { TestSheet(name: model.testSheet ?? "") }
         #endif
         .overlay { if lock.isClosed { LockScreen(lock: lock) } }
-        .alert("Something went wrong", isPresented: .init(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(model.problem ?? "")
-        }
+        .tellsProblems(when: model.sheets.isEmpty)
         .onChange(of: phase, initial: true) { _, new in
             switch new {
             case .background: lock.close(); model.tracker.save()
-            case .active: Task { await lock.open() }; model.tracker.comeBack(); Task { await model.photos.check() }
+            case .active: Task { await lock.open() }; model.tracker.comeBack(); Task { await model.comeBack(); await model.photos.check() }
             default: break
             }
+        }
+    }
+}
+
+extension View {
+    /// Something the person should know, over whatever is on the screen.
+    func tellsProblems(when isOnTop: Bool) -> some View { modifier(ProblemAlert(isOnTop: isOnTop)) }
+}
+
+private struct ProblemAlert: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let isOnTop: Bool
+
+    func body(content: Content) -> some View {
+        content.alert("Something went wrong", isPresented: .init(get: { isOnTop && model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.problem ?? "")
         }
     }
 }

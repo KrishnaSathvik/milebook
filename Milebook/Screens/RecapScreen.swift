@@ -233,7 +233,7 @@ struct RecapScreen: View {
         // Private places stay out, because this picture is made for sharing.
         let secret = model.atlas.places.values.filter(\.isPrivate).map(\.coordinate)
         // Flights are left out when there is something on the ground: they would make the land a dot.
-        let ground = detail.legs.filter { $0.journey.mode != .plane && !$0.journey.leftOut }, legs = ground.isEmpty ? detail.legs : ground
+        let ground = detail.legs.filter { $0.journey.mode != .plane && $0.journey.counted.total > 0 }, legs = ground.isEmpty ? detail.legs.filter { $0.journey.counted.total > 0 } : ground
         let route = Sharing.hide(legs.flatMap(\.route), near: secret), points = route.flatMap(\.points), stops = Sharing.hide(legs.compactMap(\.to), secret).map(\.coordinate)
         guard points.count > 1, let area = TerrainView.area(of: points) else { return }
         let grid = AppSettings.shared.loadsMaps ? await Heights.grid(area, side: 900) : nil
@@ -311,6 +311,6 @@ private struct RecapPoster: View {
     }
 
     private var line: String {
-        [recap.countries > 1 ? "\(recap.countries) countries" : nil, recap.states > 1 ? "\(recap.states) states" : nil, "\(recap.travelDays) days"].compactMap { $0 }.joined(separator: ", ")
+        [recap.countries > 1 ? "\(recap.countries) countries" : nil, recap.states > 1 ? "\(recap.states) states" : nil, recap.travelDays == 1 ? "1 day" : "\(recap.travelDays) days"].compactMap { $0 }.joined(separator: ", ")
     }
 }

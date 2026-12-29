@@ -14,8 +14,13 @@ private let mile = DistanceUnit.miles.meters
         #expect(text.whole(sum) == 15_416)
         #expect(atlas.byDay.keys.count { Day(number: $0).year == 2026 } == 291)
         #expect(text.whole(atlas.byDay[Day(year: 2026, month: 8, day: 8).number]!.total) == 96)
-        // The train runs over two days.
-        #expect(atlas.byDay[Day(year: 2026, month: 6, day: 13).number]!.total > 700 * mile)
+        // The train runs over two days, and its miles belong to the day it left, as in the totals and in the timeline.
+        #expect(atlas.byDay[Day(year: 2026, month: 6, day: 12).number]!.total > 1300 * mile && atlas.byDay[Day(year: 2026, month: 6, day: 13).number]!.total < mile)
+        // Every year and every month is the sum of its days.
+        for (year, sum) in atlas.totals.byYear { #expect(abs(atlas.byDay.filter { Day(number: $0.key).year == year }.values.reduce(0) { $0 + $1.total } - sum.total) < 1) }
+        for (month, sum) in atlas.totals.byMonth { #expect(abs(atlas.byDay.filter { let p = Day(number: $0.key).parts; return p.year * 100 + p.month == month }.values.reduce(0) { $0 + $1.total } - sum.total) < 1) }
+        // And so is what the timeline adds up for a day.
+        #expect(atlas.days.allSatisfy { d in abs(atlas.journeys(on: d).reduce(0) { $0 + $1.counted.total } - (atlas.byDay[d.number]?.total ?? 0)) < 1 })
     }
 
     @Test func review() {

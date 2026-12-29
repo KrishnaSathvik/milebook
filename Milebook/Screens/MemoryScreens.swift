@@ -1,4 +1,5 @@
 import MilebookCore
+import MilebookStore
 import PhotosUI
 import SwiftUI
 
@@ -164,7 +165,7 @@ struct MemoriesScreen: View {
 
     private func route(of trip: UUID?) -> [RoutePiece] {
         guard let trip else { return [] }
-        let ids = model.atlas.journeys(in: trip).map(\.id), routes = model.routes(ids)
+        let ids = model.atlas.journeys(in: trip).filter { !$0.leftOut }.map(\.id), routes = model.routes(ids)
         return ids.flatMap { routes[$0] ?? [] }
     }
 
@@ -349,6 +350,9 @@ struct EntrySheet: View {
     @State private var chosen: PhotosPickerItem?
     @State private var picks = false
     @State private var asks = false
+    @State private var asksToStop = false
+    /// The photo is still on its way, or the entry is being saved.
+    @State private var isBusy = false
     @FocusState private var isTyping: Bool
 
     init(entry: JournalEntry, isNew: Bool) {
@@ -358,10 +362,15 @@ struct EntrySheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetTop(title: isNew ? "New entry" : "Edit entry")
+            SheetTop(title: isNew ? "New entry" : "Edit entry") { if entry == old { dismiss() } else { isTyping = false; asksToStop = true } }
+                .confirmationDialog(isNew ? "Discard this entry?" : "Discard your changes?", isPresented: $asksToStop, titleVisibility: .visible) {
+                    Button("Discard", role: .destructive) { dismiss() }
+                    Button("Keep writing", role: .cancel) {}
+                }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     photo
+                    if entry.photo != nil { Button("Remove photo") { (entry.photo, chosen) = (nil, nil) }.buttonStyle(.link).accessibilityIdentifier("remove-photo") }
                     TextField("Title", text: $entry.title, prompt: Text("Title").foregroundStyle(MB.Colors.textSecondary), axis: .vertical)
                         .mbType(.memoryPlace).foregroundStyle(MB.Colors.textPrimary).focused($isTyping).padding(.top, 14).padding(.bottom, 6).accessibilityIdentifier("entry-title")
                     TextField("What do you want to remember?", text: $entry.text, prompt: Text("What do you want to remember?").foregroundStyle(MB.Colors.textSecondary), axis: .vertical)
@@ -394,7 +403,7 @@ struct EntrySheet: View {
                 .padding(.horizontal, 18).padding(.bottom, MB.Spacing.margin)
             }
             .scrollDismissesKeyboard(.interactively)
-            Button("Save") { save() }.buttonStyle(.main).disabled(!canSave)
+            Button("Save") { save() }.buttonStyle(.main).disabled(!canSave || isBusy)
                 .padding(.horizontal, MB.Spacing.margin).padding(.vertical, MB.Spacing.row).accessibilityIdentifier("save-entry")
         }
         .milebookSheet()
@@ -402,14 +411,13 @@ struct EntrySheet: View {
         .sheet(isPresented: $picks) { PlacePicker(title: "Where was it?") { p in (entry.placeName, entry.coordinate) = (placeName(p), p.coordinate) } }
         .onChange(of: chosen) { _, item in
             guard let item else { return }
-            Task { if let data = try? await item.loadTransferable(type: Data.self), let name = PhotoFiles.save(data) { entry.photo = name } else { model.problem = "That photo could not be used. Choose another one." } }
+            isBusy = true
+            Task { if let data = try? await item.loadTransferable(type: Data.self), let name = PhotoFiles.save(data) { entry.photo = name } else { model.problem = "That photo could not be used. Choose another one." }; isBusy = false }
         }
         .confirmationDialog("Delete this entry?", isPresented: $asks, titleVisibility: .visible) {
             Button("Delete it", role: .destructive) {
                 let gone = old
-                model.perform { try $0.delete(entries: [gone.id]) }
-                PhotoFiles.delete(gone.photo)
-                dismiss()
+                finish { try $0.delete(entries: [gone.id]) } then: { PhotoFiles.delete(gone.photo) }
             }
             Button("Keep it", role: .cancel) {}
         }
@@ -449,9 +457,16 @@ struct EntrySheet: View {
         (e.title, e.text) = (e.title.trimmingCharacters(in: .whitespacesAndNewlines), e.text.trimmingCharacters(in: .whitespacesAndNewlines))
         if e.title.isEmpty { e.title = e.placeName.isEmpty ? DateText.longDay(e.date, timeZone: e.timeZone) : e.placeName }
         let saved = e, oldPhoto = old.photo
-        model.perform { try $0.save(entries: [saved]) }
-        if oldPhoto != e.photo { PhotoFiles.delete(oldPhoto) }
-        dismiss()
+        finish { try $0.save(entries: [saved]) } then: { if oldPhoto != saved.photo { PhotoFiles.delete(oldPhoto) } }
+    }
+
+    /// The page stays open, with everything on it, until the change is really kept.
+    private func finish(_ work: @escaping @Sendable (TravelStore) throws -> Void, then: @escaping () -> Void) {
+        isBusy = true
+        Task {
+            if await model.change({ try work($0); return true }) != nil { then(); dismiss() }
+            isBusy = false
+        }
     }
 }
 
@@ -472,7 +487,7 @@ struct TripPoster: View {
         ZStack(alignment: .topLeading) {
             if let photo {
                 TravelPhoto(name: photo)
-                LinearGradient(colors: [MB.Colors.photoScrim.opacity(0.35), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.45))
+                LinearGradient(colors: [MB.Colors.photoScrim.opacity(0.58), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.5))
                 LinearGradient(colors: [.clear, MB.Colors.photoScrim.opacity(0.55)], startPoint: .init(x: 0.5, y: 0.62), endPoint: .bottom)
             } else { MB.Colors.recapBackground }
             line
@@ -529,7 +544,7 @@ struct ShareScreen: View {
     var body: some View {
         if let detail = model.trip(tripID) {
             let secret = model.atlas.places.values.filter(\.isPrivate).map(\.coordinate)
-            let whole = detail.legs.filter { !$0.journey.leftOut }.flatMap(\.route), near = Sharing.hide(whole, near: secret) != whole
+            let whole = detail.legs.filter { $0.journey.counted.total > 0 }.flatMap(\.route), near = Sharing.hide(whole, near: secret) != whole
             let poster = TripPoster(detail: detail, photo: photo, route: hidesPlaces ? Sharing.hide(whole, near: secret) : whole,
                                     stops: posterStops(hidesPlaces ? Sharing.hide(detail.stops, secret) : detail.stops), hidesDates: hidesDates, text: model.text)
             VStack(spacing: 0) {
@@ -548,6 +563,7 @@ struct ShareScreen: View {
                 .accessibilityLabel("A poster of \(detail.trip.name) with the route, \(model.text.spoken(detail.distance)).")
                 VStack(spacing: 0) {
                     SwitchRow(title: "Hide private places", detail: secret.isEmpty ? "None chosen yet" : near ? "The route stops well before them." : nil, isOn: $hidesPlaces)
+                    if secret.isEmpty { Button("Choose places") { model.go(.privatePlaces) }.buttonStyle(.link).frame(maxWidth: .infinity, alignment: .leading).padding(.top, -10).accessibilityIdentifier("choose-private") }
                     Hairline()
                     SwitchRow(title: "Hide exact dates", isOn: $hidesDates)
                     Hairline()
@@ -575,7 +591,7 @@ struct ShareScreen: View {
         } else {
             Menu {
                 Button("Choose another photo", systemImage: "photo") { picks = true }
-                Button("Take the photo off", systemImage: "xmark") { (photo, chosen) = (nil, nil) }
+                Button("Remove photo", systemImage: "xmark") { (photo, chosen) = (nil, nil) }
             } label: { SmallButton(symbol: "photo", title: "Change") }
             .buttonStyle(.plain).accessibilityIdentifier("poster-photo")
         }

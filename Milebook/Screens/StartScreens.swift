@@ -310,7 +310,7 @@ struct AtlasReadyScreen: View {
                     .frame(minHeight: 57)
                     Hairline()
                     let waiting = atlas.totals.waitingForCheck
-                    if waiting > 0 || outcome.report.needsCheck > 0 {
+                    if waiting > 0 || (atlas.isExample && outcome.report.needsCheck > 0) {
                         let count = atlas.isExample ? atlas.review(.all).count : waiting
                         Button { model.go(.review) } label: {
                             LinkRow(title: count == 1 ? "Review 1 journey" : "Review \(count.formatted()) journeys").frame(minHeight: 57)
@@ -326,7 +326,7 @@ struct AtlasReadyScreen: View {
                     }
                     let fixed = outcome.report.corrected + outcome.report.jumpsRemoved
                     if fixed > 0 {
-                        HStack { Text("\(fixed.formatted()) mistakes in the file were corrected.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary); Spacer() }
+                        HStack { Text(fixed == 1 ? "1 mistake in the file was corrected." : "\(fixed.formatted()) mistakes in the file were corrected.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary); Spacer() }
                             .padding(.top, MB.Spacing.row)
                     }
                 }

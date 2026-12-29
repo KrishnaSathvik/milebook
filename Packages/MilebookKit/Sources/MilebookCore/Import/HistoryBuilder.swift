@@ -25,6 +25,10 @@ public struct ImportResult: Sendable {
     public var visits: [Visit] = []
     public var journeys: [Journey] = []
     public var routes: [UUID: [RoutePiece]] = [:]
+    /// Stays that were already in the atlas and turned out to be longer.
+    public var longerVisits: [Visit] = []
+    /// Gaps that waited for a check, and that a real journey now explains.
+    public var filledGaps: [UUID] = []
     public var report = ImportReport()
 
     public init() {}
@@ -39,15 +43,21 @@ public struct HistoryBuilder {
     private let known: [Journey]
     private let knownRoutes: (UUID) -> (Coordinate, Coordinate)?
     private let knownVisits: [Visit]
+    /// What kind of source each known journey is from.
+    private let kinds: [UUID: Source.Kind]
+    /// Times of journeys the person deleted. A file that still has them doesn't bring them back.
+    private let deleted: [DateInterval]
 
     /// - Parameters:
-    ///   - known: What is already in the atlas, so nothing is counted twice.
-    public init(source: Source, places: [Place] = [], journeys: [Journey] = [], visits: [Visit] = [], geography: Geography = .shared) {
+    ///   - journeys: What is already in the atlas, so nothing is counted twice.
+    public init(source: Source, places: [Place] = [], journeys: [Journey] = [], visits: [Visit] = [], sources: [Source] = [], deleted: [DateInterval] = [], geography: Geography = .shared) {
         self.source = source
         self.geography = geography
         book = PlaceBook(places, geography)
         known = journeys.sorted { $0.startedAt < $1.startedAt }
         knownVisits = visits.sorted { $0.arrivedAt < $1.arrivedAt }
+        kinds = Dictionary(sources.map { ($0.id, $0.kind) }, uniquingKeysWith: { a, _ in a })
+        self.deleted = source.kind == .recordedHere ? [] : deleted.sorted { $0.start < $1.start }
         let byID = Dictionary(places.map { ($0.id, $0.coordinate) }, uniquingKeysWith: { a, _ in a })
         let ends = Dictionary(journeys.compactMap { j -> (UUID, (Coordinate, Coordinate))? in
             guard let a = j.fromPlaceID.flatMap({ byID[$0] }), let b = j.toPlaceID.flatMap({ byID[$0] }) else { return nil }
@@ -74,7 +84,7 @@ public struct HistoryBuilder {
         progress(0.15)
 
         // Visits first: they give the journeys their ends.
-        var saved: [(raw: RawVisit, visit: Visit)] = []
+        var saved: [(raw: RawVisit, visit: Visit)] = [], longer: [UUID: Visit] = [:]
         for v in visits {
             let place = book.place(at: v.coordinate, reference: v.reference, name: v.name, isHome: v.isHome, isWork: v.isWork)
             if let last = saved.last, last.visit.placeID == place.id, v.start <= last.raw.end.addingTimeInterval(120) {
@@ -85,7 +95,19 @@ public struct HistoryBuilder {
                 }
                 continue
             }
-            if isKnown(v, place) { continue }
+            if let i = known(v, place) {
+                // A newer file can know that a stay went on after the older one ended.
+                var k = longer[knownVisits[i].id] ?? knownVisits[i]
+                let isByHand = k.sourceID.flatMap { kinds[$0] } == .byHand, isPhoto = k.sourceID.flatMap { kinds[$0] } == .photos
+                let from = isByHand ? k.arrivedAt : min(k.arrivedAt, v.start), to = max(k.leftAt ?? k.arrivedAt, v.end)
+                if k.arrivedAt.timeIntervalSince(from) > 600 || to.timeIntervalSince(k.leftAt ?? k.arrivedAt) > 600 {
+                    (k.arrivedAt, k.leftAt) = (from, to)
+                    // The photo only showed one moment of a stay that this file knows whole.
+                    if isPhoto, source.kind != .photos { k.sourceID = source.id }
+                    longer[k.id] = k
+                }
+                continue
+            }
             let zone = geography.timeZone(at: v.coordinate)
             saved.append((v, Visit(placeID: place.id, sourceID: source.id, arrivedAt: v.start, leftAt: v.end, timeZone: zone)))
         }
@@ -95,7 +117,8 @@ public struct HistoryBuilder {
         for (index, m) in movements.enumerated() {
             if index % 200 == 0 { progress(0.35 + 0.5 * Double(index) / Double(max(movements.count, 1))) }
             guard var (journey, pieces) = journey(m, saved, &result.report) else { continue }
-            switch twin(of: journey, m, among: journeys) {
+            if wasDeleted(m.start, m.end) { result.report.alreadyHere += 1; continue }
+            switch twin(of: journey, among: journeys) {
             case .same: result.report.alreadyHere += 1; continue
             case .other(let id):
                 (journey.needsCheck, journey.checkReason, journey.duplicateOf) = (true, .duplicate, id)
@@ -113,7 +136,9 @@ public struct HistoryBuilder {
         }
         progress(0.92)
 
+        result.filledGaps = filledGaps(by: journeys)
         result.visits = settle(saved.map(\.visit), journeys)
+        result.longerVisits = settle(longer.values.sorted { $0.arrivedAt < $1.arrivedAt }, journeys)
         result.journeys = journeys
         result.places = book.changed
         result.report.visits = result.visits.count
@@ -243,7 +268,7 @@ public struct HistoryBuilder {
 
     private enum Twin { case none, same, other(UUID) }
 
-    private func twin(of j: Journey, _ m: RawMovement, among new: [Journey]) -> Twin {
+    private func twin(of j: Journey, among new: [Journey]) -> Twin {
         let from = j.fromPlaceID.flatMap { book[$0]?.coordinate }, to = j.toPlaceID.flatMap { book[$0]?.coordinate }
         func compare(_ other: Journey, _ ends: (Coordinate, Coordinate)?) -> Twin {
             let overlap = min(j.endedAt, other.endedAt).timeIntervalSince(max(j.startedAt, other.startedAt))
@@ -259,24 +284,61 @@ public struct HistoryBuilder {
             if case .none = result { continue }
             return result
         }
-        var i = known.lowerBound { $0.startedAt >= j.startedAt.addingTimeInterval(-86_400) }
+        let first = known.lowerBound { $0.startedAt >= j.startedAt.addingTimeInterval(-86_400) }
+        var i = first
         while i < known.count, known[i].startedAt < j.endedAt {
-            let result = compare(known[i], knownRoutes(known[i].id))
-            if case .none = result { i += 1; continue }
-            return result
+            defer { i += 1 }
+            // A gap that waits for a check is filled by this journey, and not the same as it.
+            if known[i].checkReason == .missingRoute && known[i].needsCheck { continue }
+            switch compare(known[i], knownRoutes(known[i].id)) {
+            case .none: continue
+            case .same: return .same
+            // The times were changed by hand, or another phone has it too.
+            case .other(let id): if kinds[known[i].sourceID] != source.kind { return .other(id) }
+            }
         }
-        return .none
+        // A drive that was split, joined at lunch or changed by hand has other ends than in the file, but it covers the same time.
+        let seconds = j.endedAt.timeIntervalSince(j.startedAt)
+        guard seconds > 0 else { return .none }
+        var covered = 0.0, isFromTheSameKind = true, most: (Double, UUID)?
+        i = first
+        while i < known.count, known[i].startedAt < j.endedAt {
+            defer { i += 1 }
+            let k = known[i], overlap = min(j.endedAt, k.endedAt).timeIntervalSince(max(j.startedAt, k.startedAt))
+            guard overlap > 0, k.isTimeKnown, !(k.checkReason == .missingRoute && k.needsCheck) else { continue }
+            covered += overlap
+            if kinds[k.sourceID] != source.kind { isFromTheSameKind = false }
+            if overlap > most?.0 ?? 0 { most = (overlap, k.id) }
+        }
+        guard covered >= seconds * 0.6, let most else { return .none }
+        return covered >= seconds * 0.9 && isFromTheSameKind ? .same : .other(most.1)
     }
 
-    private func isKnown(_ v: RawVisit, _ place: Place) -> Bool {
+    private func wasDeleted(_ start: Date, _ end: Date) -> Bool {
+        guard end > start else { return false }
+        return deleted.reduce(0) { $0 + max(min(end, $1.end).timeIntervalSince(max(start, $1.start)), 0) } >= end.timeIntervalSince(start) * 0.9
+    }
+
+    /// Known gaps between two places that new journeys now explain.
+    private func filledGaps(by journeys: [Journey]) -> [UUID] {
+        known.filter { $0.checkReason == .missingRoute && $0.needsCheck && !$0.leftOut }.filter { gap in
+            let from = journeys.lowerBound { $0.startedAt >= gap.startedAt.addingTimeInterval(-600) }
+            var meters = 0.0, i = from
+            while i < journeys.count, journeys[i].startedAt < gap.endedAt { if journeys[i].checkReason != .missingRoute { meters += journeys[i].distance.total }; i += 1 }
+            return meters > gap.distance.total * 0.6
+        }.map(\.id)
+    }
+
+    /// Position of the stay in the atlas that this one belongs to.
+    private func known(_ v: RawVisit, _ place: Place) -> Int? {
         var i = knownVisits.lowerBound { $0.arrivedAt >= v.start.addingTimeInterval(-86_400 * 2) }
         while i < knownVisits.count, knownVisits[i].arrivedAt < v.end.addingTimeInterval(1) {
             let k = knownVisits[i]
             if (k.leftAt ?? k.arrivedAt.addingTimeInterval(60)) >= v.start, let other = book[k.placeID],
-               other.id == place.id || Geo.quickDistance(other.coordinate, v.coordinate) < 250 { return true }
+               other.id == place.id || Geo.quickDistance(other.coordinate, v.coordinate) < 250 { return i }
             i += 1
         }
-        return false
+        return nil
     }
 
     // MARK: Lunch is not the end of a drive
@@ -334,7 +396,7 @@ public struct HistoryBuilder {
                             needsCheck: true, checkReason: .missingRoute, isModeSure: false)
             let endZone = geography.timeZone(at: next.from.coordinate)
             if endZone != j.timeZone { j.endTimeZone = endZone }
-            if known.contains(where: { $0.startedAt < next.start && $0.endedAt > here.end }) { continue }
+            if known.contains(where: { $0.startedAt < next.start && $0.endedAt > here.end }) || wasDeleted(here.end, next.start) { continue }
             routes[j.id] = [RoutePiece(isEstimated: true, points: mode == .plane ? Geo.shortestPath(here.to.coordinate, next.from.coordinate) : [here.to.coordinate, next.from.coordinate])]
             result.append(j)
         }

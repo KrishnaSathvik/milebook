@@ -59,6 +59,15 @@ import Observation
         hidesPhotoOffer = saved.bool(forKey: "hidesPhotoOffer")
     }
 
+    /// What was saved, once more: right after the iPhone starts and before it is unlocked, nothing can be read.
+    func readAgain() {
+        units = UnitChoice(rawValue: saved.string(forKey: "units") ?? "") ?? .automatic
+        (loadsMaps, looksUpNames, isLocked) = (saved.bool(forKey: "loadsMaps"), saved.bool(forKey: "looksUpNames"), saved.bool(forKey: "isLocked"))
+        (tellsMemories, tellsRecap, tellsJourneys) = (saved.bool(forKey: "tellsMemories"), saved.bool(forKey: "tellsRecap"), saved.bool(forKey: "tellsJourneys"))
+        (tracks, hasStarted, wasOfferedTracking) = (saved.bool(forKey: "tracks"), saved.bool(forKey: "hasStarted"), saved.bool(forKey: "wasOfferedTracking"))
+        (usesPhotos, hidesPhotoOffer) = (saved.bool(forKey: "usesPhotos"), saved.bool(forKey: "hidesPhotoOffer"))
+    }
+
     func forgetEverything() {
         (units, loadsMaps, looksUpNames, isLocked) = (.automatic, true, true, false)
         (tellsMemories, tellsRecap, tellsJourneys, tracks) = (false, true, false, false)

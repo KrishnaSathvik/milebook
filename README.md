@@ -47,7 +47,8 @@ The world map on Home is a picture inside the app. Trip maps are shaded on the p
 ## What leaves the phone
 
 - Requests for map squares, to the two map servers above. They can see which area is on screen.
-- Places to name, or two ends of a journey added by hand, to Apple. Off with "Look up place names".
+- What you type when you search for a place, to Apple. Off with "Find addresses".
+- The two ends of a journey added by hand, to Apple, to find the road between them. Off with "Load maps".
 - Nothing else. There is no account and no analytics.
 
 ## Credits

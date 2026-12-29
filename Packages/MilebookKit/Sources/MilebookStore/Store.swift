@@ -5,6 +5,8 @@ import MilebookCore
 /// The travel history on this phone. One SQLite file, and nothing leaves the phone.
 public final class TravelStore: Sendable {
     let database: any DatabaseWriter
+    /// Reading the history, working something out and saving it is one step. Two imports at once would not see each other's journeys.
+    private let turn = NSRecursiveLock()
 
     public init(_ database: any DatabaseWriter) throws {
         self.database = database
@@ -20,6 +22,13 @@ public final class TravelStore: Sendable {
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: folder.path)
         #endif
         return try TravelStore(DatabasePool(path: folder.appendingPathComponent("milebook.sqlite").path))
+    }
+
+    /// Does everything in `work` before anyone else may change something.
+    public func alone<T>(_ work: () throws -> T) rethrows -> T {
+        turn.lock()
+        defer { turn.unlock() }
+        return try work()
     }
 
     // MARK: Reading
@@ -112,12 +121,63 @@ public final class TravelStore: Sendable {
             _ = try EntryRow.deleteAll(db, keys: entries)
             _ = try Notice.deleteAll(db, keys: notices)
             _ = try Source.deleteAll(db, keys: sources)
+            // The other copy of the same journey is gone, so this one is the only one and counts.
+            try db.execute(sql: """
+                UPDATE journey SET needsCheck = 0, leftOut = 0, checkReason = NULL, checkDetail = NULL, duplicateOf = NULL
+                WHERE checkReason = 'duplicate' AND (needsCheck = 1 OR leftOut = 1) AND duplicateOf IS NOT NULL AND duplicateOf NOT IN (SELECT id FROM journey)
+                """)
+            // Someone who takes a whole file out and adds it again wants all of it.
+            if !sources.isEmpty { _ = try NoteRow.deleteOne(db, key: Self.deletedNote) }
             // Trips and places that nothing points to any more.
             try db.execute(sql: "DELETE FROM trip WHERE id NOT IN (SELECT tripID FROM journey WHERE tripID IS NOT NULL)")
             try db.execute(sql: """
                 DELETE FROM place WHERE isPrivate = 0 AND id NOT IN (SELECT placeID FROM visit)
                 AND id NOT IN (SELECT fromPlaceID FROM journey WHERE fromPlaceID IS NOT NULL) AND id NOT IN (SELECT toPlaceID FROM journey WHERE toPlaceID IS NOT NULL)
                 """)
+        }
+    }
+
+    // MARK: What the person took away on purpose
+
+    private static let deletedNote = "deleted", looseNote = "loose"
+
+    /// Deletes journeys for good: a file that still has them doesn't bring them back.
+    public func deleteForGood(_ journeys: [Journey], visits: [UUID] = []) throws {
+        try alone {
+            let all = try deletedTimes() + journeys.filter { $0.endedAt > $0.startedAt && $0.isTimeKnown }.map { DateInterval(start: $0.startedAt, end: $0.endedAt) }
+            try save(note: Self.deletedNote, try JSONEncoder().encode(all))
+            try delete(journeys: journeys.map(\.id), visits: visits)
+        }
+    }
+
+    func deletedTimes() throws -> [DateInterval] { try note(Self.deletedNote).flatMap { try? JSONDecoder().decode([DateInterval].self, from: $0) } ?? [] }
+
+    /// Takes a trip apart and keeps its journeys. Milebook doesn't put them together again by itself.
+    public func removeTrip(_ id: UUID) throws {
+        try alone {
+            let mine = try atlas().journeys(in: id).map { j in var j = j; j.tripID = nil; return j }
+            try save(note: Self.looseNote, try JSONEncoder().encode(try looseJourneys().union(mine.map(\.id))))
+            try save(journeys: mine)
+            try delete(trips: [id])
+        }
+    }
+
+    /// Both lists, for a backup.
+    public func takenAway() throws -> (deleted: [DateInterval], loose: [UUID]) { (try deletedTimes(), try looseJourneys().sorted { $0.uuidString < $1.uuidString }) }
+
+    func addTakenAway(_ deleted: [DateInterval], _ loose: [UUID]) throws {
+        if !deleted.isEmpty { try save(note: Self.deletedNote, try JSONEncoder().encode(Array(Set(try deletedTimes() + deleted)))) }
+        if !loose.isEmpty { try save(note: Self.looseNote, try JSONEncoder().encode(try looseJourneys().union(loose))) }
+    }
+
+    /// Journeys of trips that the person took apart.
+    func looseJourneys() throws -> Set<UUID> { try note(Self.looseNote).flatMap { try? JSONDecoder().decode(Set<UUID>.self, from: $0) } ?? [] }
+
+    /// Looks at every journey again, also at those of trips that were taken apart. Returns how many trips are new.
+    public func lookForTripsAgain() throws -> Int {
+        try alone {
+            try save(note: Self.looseNote, nil)
+            return try regroup()
         }
     }
 
@@ -139,7 +199,13 @@ public final class TravelStore: Sendable {
     }
 
     /// Takes the example out again. Anything of the person's own stays.
-    public func removeExample() throws {
+    public func removeExample() throws { try alone { try removeExampleNow() } }
+
+    func removeExampleIfNeeded() throws {
+        if try database.read({ try Source.filter(Column("kind") == Source.Kind.example.rawValue).fetchCount($0) }) > 0 { try removeExample() }
+    }
+
+    private func removeExampleNow() throws {
         let e = try ExampleData()
         let mine = try database.read { db in try Trip.fetchAll(db).map(\.id) }.filter { id in !e.trips.contains { $0.id == id } }
         try delete(entries: e.entries.map(\.id), notices: e.notices.map(\.id), sources: [e.source.id])

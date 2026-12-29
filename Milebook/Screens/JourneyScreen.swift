@@ -28,7 +28,7 @@ extension AppModel {
     func next(after j: Journey) -> Journey? {
         guard let i = atlas.journeys.firstIndex(where: { $0.id == j.id }), i + 1 < atlas.journeys.count else { return nil }
         let n = atlas.journeys[i + 1]
-        guard n.mode == j.mode, !n.needsCheck, !j.needsCheck, n.startedAt.timeIntervalSince(j.endedAt) < 6 * 3600,
+        guard n.mode == j.mode, !n.needsCheck, !j.needsCheck, n.leftOut == j.leftOut, n.startedAt.timeIntervalSince(j.endedAt) < 6 * 3600,
               let a = atlas.place(j.toPlaceID), let b = atlas.place(n.fromPlaceID), Geo.quickDistance(a.coordinate, b.coordinate) < 1000 else { return nil }
         return n
     }
@@ -40,7 +40,7 @@ extension AppModel {
 
     func delete(_ j: Journey) {
         let visits = visits(madeWith: j).map(\.id)
-        perform { try $0.delete(journeys: [j.id], visits: visits); try $0.regroup() }
+        perform { try $0.deleteForGood([j], visits: visits); try $0.regroup() }
     }
 
     /// The visits that were saved together with a journey that was added by hand.

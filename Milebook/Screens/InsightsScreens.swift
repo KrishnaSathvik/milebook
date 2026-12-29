@@ -35,10 +35,11 @@ struct InsightsScreen: View {
                     VStack(spacing: 0) {
                         Hairline()
                         row("Passport", passport, .passport)
-                        row("Activity", "\(travelDays(year).formatted()) days with travel", .activity(year))
+                        row("Activity", travelDays(year) == 1 ? "1 day with travel" : "\(travelDays(year).formatted()) days with travel", .activity(year))
                         row("All time", model.text.text(atlas.totals.lifetime.total), .allTime)
                         row("Milestones", "\(atlas.milestones(model.text).count { $0.reached != nil }) reached", .milestones)
-                        if !isRecapTime {
+                        // The one at the top is for the year that ends, so the others are here.
+                        if !isRecapTime || year != (model.today.month == 1 ? model.today.year - 1 : model.today.year) {
                             Button { model.recapYear = year } label: { LinkRow(title: "Your \(String(year)) recap") }.buttonStyle(RowButtonStyle()).accessibilityIdentifier("recap")
                             Hairline()
                         }
@@ -90,8 +91,9 @@ struct InsightsScreen: View {
             }
         } label: {
             HStack(spacing: 7) { Text(String(year)).mbType(.body).fontWeight(.semibold); Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)) }
-                .foregroundStyle(MB.Colors.textPrimary).frame(minHeight: 32).contentShape(Rectangle())
+                .foregroundStyle(MB.Colors.textPrimary).frame(minHeight: 44).contentShape(Rectangle())
         }
+        .padding(.vertical, -6)
         .accessibilityLabel("Year \(String(year))")
         .accessibilityIdentifier("year")
     }
@@ -293,14 +295,14 @@ struct ActivityScreen: View {
     @ViewBuilder private func step(_ by: Int, _ symbol: String, _ name: String, _ years: [Int]) -> some View {
         if let next = by < 0 ? years.last(where: { $0 < year }) : years.first(where: { $0 > year }) {
             Button { year = next } label: {
-                Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(MB.Colors.textSecondary).frame(width: 34, height: 44).contentShape(Rectangle())
+                Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(MB.Colors.textSecondary).frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).accessibilityLabel(name)
+            .buttonStyle(.plain).padding(.horizontal, -5).accessibilityLabel(name)
         }
     }
 
     private func about(_ day: Day) -> some View {
-        let journeys = model.atlas.journeys(on: day).filter { !$0.leftOut }, main = journeys.max { $0.distance.total < $1.distance.total }
+        let journeys = model.atlas.journeys(on: day).filter { $0.counted.total > 0 }, main = journeys.max { $0.distance.total < $1.distance.total }
         return Button { model.go(.day(day)) } label: {
             HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: -3) {
