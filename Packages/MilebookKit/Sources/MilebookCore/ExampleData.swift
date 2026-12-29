@@ -339,8 +339,8 @@ public struct ExampleData: Sendable {
                          placeName: "Dream Lake, Colorado", coordinate: Coordinate(40.3096, -105.6594), photo: "example-dream-lake"),
         ]
         notices = [
-            Notice(id: Self.id(6, 1), kind: .recap, date: Self.date(2026, 12, 28, 9), title: "Your 2026 is ready", detail: "15,416 miles, one new state and a loop through Colorado.", about: "2026"),
-            Notice(id: Self.id(6, 2), kind: .newState, date: Self.date(2026, 6, 12, 18), title: "First visit to Oregon", detail: "State number 25, by train.", about: "OR", isRead: true),
+            Notice(id: Self.id(6, 1), kind: .recap, date: Self.date(2026, 12, 28, 9), title: "Your 2026 recap is ready", detail: "15,416 miles, one new state and a loop through Colorado.", about: "2026"),
+            Notice(id: Self.id(6, 2), kind: .newState, date: Self.date(2026, 6, 12, 14), title: "First visit to Oregon", detail: "State number 25, by train.", about: "OR", isRead: true),
         ]
     }
 }

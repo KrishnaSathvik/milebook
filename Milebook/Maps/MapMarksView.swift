@@ -64,8 +64,9 @@ final class MapMarksView: UIView {
         if let moving { taken.append(CGRect(x: moving.x - 14, y: moving.y - (usesPin ? 34 : 14), width: 28, height: usesPin ? 40 : 28)) }
         // The end of the route gets the first pick, then the others from the outside in.
         let middle = CGPoint(x: bounds.midX, y: bounds.midY)
+        var names: [CGRect] = []
         for stop in stops.sorted(by: { ($0.isCurrent ? 1 : 0, abs($0.point.x - middle.x)) > ($1.isCurrent ? 1 : 0, abs($1.point.x - middle.x)) }) {
-            if let place = name(stop, avoiding: taken) { taken.append(place) }
+            if let place = name(stop, avoiding: taken, and: names) { taken.append(place); names.append(place) }
         }
         var mountains = 0
         for peak in peaks where mountains < peakLimit { if let place = mountain(peak, avoiding: taken) { taken.append(place); mountains += 1 } }
@@ -163,7 +164,8 @@ final class MapMarksView: UIView {
     private func mountain(_ peak: Stop, avoiding taken: [CGRect]) -> CGRect? {
         let label = font(11.5, .semibold), text = peak.name.count > 14 ? broken(peak.name) + "\n" + (peak.detail ?? "") : peak.name + "\n" + (peak.detail ?? "")
         let box = measure(text, label), p = peak.point
-        let free = bounds.inset(by: covered).insetBy(dx: 8, dy: 8)
+        let free = bounds.inset(by: covered).insetBy(dx: 8, dy: 8), triangle = CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 13)
+        guard !taken.contains(where: { $0.intersects(triangle) }) else { return nil }
         for (rect, align) in [(CGRect(x: p.x - box.width / 2, y: p.y + 6, width: box.width, height: box.height), NSTextAlignment.center),
                               (CGRect(x: p.x - box.width / 2, y: p.y - 9 - box.height, width: box.width, height: box.height), .center),
                               (CGRect(x: p.x - 9 - box.width, y: p.y - box.height / 2, width: box.width, height: box.height), .right),
@@ -199,10 +201,13 @@ final class MapMarksView: UIView {
                                                           compatibleWith: traitCollection)
     }
 
-    private func name(_ stop: Stop, avoiding taken: [CGRect]) -> CGRect? {
+    /// - Parameter names: Names that are already there. A second one never goes on top of them.
+    private func name(_ stop: Stop, avoiding all: [CGRect], and names: [CGRect]) -> CGRect? {
         guard !stop.name.isEmpty else { return nil }
         let size = stop.isCurrent ? font(15, .bold) : font(stops.count > 4 ? 13 : 14.5, .bold)
         let gap: CGFloat = stop.isCurrent ? 11 : 9.5, p = stop.point
+        // Its own ring is not in the way: the name is drawn right beside it.
+        let taken = all.filter { $0.midX != p.x || $0.midY != p.y }
         var best: (cost: Double, rect: CGRect, align: NSTextAlignment, text: String)?
         // A long name may go on two lines where that keeps it off the route.
         for (extra, words) in [(0.0, stop.name)] + (stop.name.count > 12 && stop.detail == nil && stop.name.contains(" ") ? [(1.0, broken(stop.name))] : []) {
@@ -220,6 +225,7 @@ final class MapMarksView: UIView {
         ]
         for (order, choice) in choices.enumerated() {
             let r = choice.0
+            if !stop.isCurrent, names.contains(where: { let both = $0.intersection(r); return both.width > 3 && both.height > 3 }) { continue }
             var cost = Double(order) * 0.4 + extra
             cost += Double(linePoints.filter { r.insetBy(dx: -3, dy: -2).contains($0) }.count) * 0.8
             for t in taken where t.intersects(r) {
@@ -251,6 +257,8 @@ final class MapMarksView: UIView {
 
     private func halo(_ text: String, _ font: UIFont, in rect: CGRect, _ align: NSTextAlignment) {
         var style = attributes(font, align)
+        // Without this the edge of sharp letters sticks out like a thorn.
+        UIGraphicsGetCurrentContext()?.setLineJoin(.round)
         // Width of the edge is given as a share of the text size.
         style[.strokeColor] = color(MB.Colors.mapLabelHalo)
         style[.strokeWidth] = 4 / font.pointSize * 100

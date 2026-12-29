@@ -131,6 +131,7 @@ struct ReviewScreen: View {
         }
         .padding(3)
         .background(MB.Colors.fill, in: RoundedRectangle(cornerRadius: MB.Radius.button, style: .continuous))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func name(_ l: Atlas.ReviewList) -> String {

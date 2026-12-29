@@ -325,13 +325,14 @@ struct ExportScreen: View {
             Hairline()
             Button { make(.backup) } label: { label("Make a backup", .backup) }.buttonStyle(.main).padding(.vertical, MB.Spacing.margin)
                 .disabled(isOff || (hasPassword && (password.count < 6 || again != password))).accessibilityIdentifier("make-backup")
+            if model.atlas.isEmpty { Text("There is nothing to save yet.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, -6).padding(.bottom, MB.Spacing.margin) }
             if hasPassword && password.count < 6 { Text("Use at least 6 characters.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary) }
             GroupTitle(text: "For other apps").padding(.top, -14)
             Hairline()
             row("Spreadsheet", "Opens in Excel or Google Sheets", "tablecells", .csv)
             row("Routes for sports apps", "Opens in most hiking and running apps", "point.topleft.down.to.point.bottomright.curvepath", .gpx)
             row("Routes for map software", "For people who make their own maps", "map", .geoJSON)
-            if model.atlas.isEmpty { Text("There is nothing to save yet.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row) } else {
+            if !model.atlas.isEmpty {
                 Text("These files hold every place you have been, private places included. Send them only to people you trust.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row)
             }
         }

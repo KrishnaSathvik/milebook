@@ -80,8 +80,10 @@ struct MonthBars: View {
     let values: [Double]
     @Binding var selected: Int
     var spokenUnit: String
+    @ScaledMetric(relativeTo: .caption) private var numbers: CGFloat = 37
 
     var body: some View {
+        let axis = min(max(numbers, 37), 52)
         let top = max(values.max() ?? 0, 1), ticks = DistanceText.ticks(from: 0, to: top, about: 2)
         let height: CGFloat = 122, scale = height / top
         HStack(alignment: .bottom, spacing: 8) {
@@ -93,7 +95,7 @@ struct MonthBars: View {
                         .offset(y: 8 - t * scale)
                 }
             }
-            .frame(width: 37, height: height, alignment: .bottomTrailing)
+            .frame(width: axis, height: height, alignment: .bottomTrailing)
             .padding(.bottom, 24)
             VStack(spacing: 7) {
                 ZStack(alignment: .bottom) {

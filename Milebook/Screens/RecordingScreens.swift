@@ -130,6 +130,8 @@ struct RecordingScreen: View {
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: MB.Radius.sheet, topTrailingRadius: MB.Radius.sheet, style: .continuous))
                 .padding(.top, -24)
                 .mbShadow(MB.Shadow.floating)
+                // Down to the edge of the glass, so the shadow falls on the map alone.
+                .overlay(alignment: .bottom) { MB.Colors.background.frame(height: 60).offset(y: 60).allowsHitTesting(false) }
         }
         .onChange(of: t.savedJourney) { _, id in if let id { model.replace(with: .journey(id)) } }
         .sheet(isPresented: $changes) { modes }

@@ -22,10 +22,11 @@ struct InsightsScreen: View {
                     .padding(.trailing, -10).padding(.top, 3).frame(height: 47)
                     if isRecapTime, let recap = atlas.recap(model.today.month == 1 ? model.today.year - 1 : model.today.year) { banner(recap.year) }
                     Text(model.text.text(sum.total)).mbType(.yearMiles).foregroundStyle(MB.Colors.textPrimary).padding(.top, -6).padding(.bottom, -7)
-                    HStack(alignment: .firstTextBaseline) {
-                        yearMenu(year)
-                        Spacer()
-                        ExplainsKinds(hasSign: false) { Text(parts(sum)).mbType(.caption).foregroundStyle(MB.Colors.textSecondary).multilineTextAlignment(.trailing) }
+                    let kinds = ExplainsKinds(hasSign: false) { Text(parts(sum)).mbType(.caption).foregroundStyle(MB.Colors.textSecondary) }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline) { yearMenu(year); Spacer(); kinds.fixedSize() }
+                        // Large text gets a line of its own.
+                        VStack(alignment: .leading, spacing: 2) { yearMenu(year); kinds }
                     }
                     MonthBars(values: months, selected: .init(get: { month ?? firstMonth(year, months) }, set: { month = $0 }), spokenUnit: model.text.unit == .miles ? "miles" : "kilometers")
                         .padding(.leading, -11).padding(.top, 24).padding(.bottom, 14)
