@@ -12,7 +12,7 @@ permissions:
   contents: read
   actions: read
 # GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the work is asked for on two kinds
-# of Mac, and once more a while later when neither has begun. One of each is enough.
+# of Mac, and twice more a while later when neither has begun. One of each is enough.
 # [pictures], [tests], [drive] or [release] in the commit message does only that. [only name|name] takes just the pictures whose names fit.
 jobs:
   plan:
@@ -46,5 +46,23 @@ jobs:
     needs: wait
     if: needs.wait.outputs.again != '[]'
     strategy: { fail-fast: false, matrix: { job: "${{ fromJSON(needs.wait.outputs.again) }}" } }
+    uses: ./.github/workflows/mac.yml
+    with: { mac: "${{ matrix.job.mac }}", what: "${{ matrix.job.what }}" }
+  wait2:
+    needs: [plan, wait]
+    if: needs.wait.outputs.again != '[]'
+    runs-on: ubuntu-latest
+    outputs: { again: "${{ steps.look.outputs.again }}" }
+    steps:
+      - id: look
+        env: { GH_TOKEN: "${{ github.token }}", LIST: "${{ needs.wait.outputs.again }}" }
+        run: |
+          sleep 780
+          begun=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" --jq '[.jobs[]|select((.name|startswith("second")) and .status!="queued" and .conclusion!="cancelled")|.name|capture("\\((?<w>[a-z]+)")|.w]|unique')
+          echo "again=$(jq -c --argjson b "$begun" 'map(select(.what as $w | $b | index($w) | not))' <<< "$LIST")" | tee -a "$GITHUB_OUTPUT"
+  third:
+    needs: wait2
+    if: needs.wait2.outputs.again != '[]'
+    strategy: { fail-fast: false, matrix: { job: "${{ fromJSON(needs.wait2.outputs.again) }}" } }
     uses: ./.github/workflows/mac.yml
     with: { mac: "${{ matrix.job.mac }}", what: "${{ matrix.job.what }}" }
