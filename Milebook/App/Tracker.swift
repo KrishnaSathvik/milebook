@@ -29,6 +29,7 @@ import UserNotifications
     @ObservationIgnored private var ears: Ears?
     @ObservationIgnored private var clock: Timer?
     @ObservationIgnored private var isPrecise = false
+    @ObservationIgnored private var hearsMotion = false
     /// Until when GPS runs to find out whether a small movement is the start of a journey.
     @ObservationIgnored private var watchesUntil: Date?
     @ObservationIgnored private var lastActivity: (mode: TravelMode, since: Date)?
@@ -126,7 +127,8 @@ import UserNotifications
         manager.stopUpdatingLocation()
         manager.distanceFilter = 10
         manager.allowsBackgroundLocationUpdates = false
-        motion.stopActivityUpdates()
+        // Even stopping asks for permission, so only what was started is stopped.
+        if hearsMotion { motion.stopActivityUpdates(); hearsMotion = false }
         clock?.invalidate()
         (isPrecise, clock, watchesUntil, lastActivity) = (false, nil, nil, nil)
         guard isOn, let here = latest, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
@@ -234,6 +236,7 @@ import UserNotifications
 
     private func startMotion() {
         guard CMMotionActivityManager.isActivityAvailable(), isOn || isRecording else { return }
+        hearsMotion = true
         motion.startActivityUpdates(to: .main) { [weak self] activity in
             guard let activity, activity.confidence != .low else { return }
             let mode: TravelMode? = activity.automotive ? .car : activity.cycling ? .bike : activity.running ? .run : activity.walking ? .walk : nil

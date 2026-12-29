@@ -98,10 +98,10 @@ struct MemoriesScreen: View {
                     let w = space.size.width, two = i + 1 < trips.count, middle: CGFloat = w * 0.573
                     ZStack(alignment: .topLeading) {
                         // One slanted cut runs along the top of both, and one along the bottom.
-                        tile(trips[i], width: two ? middle : w, height: two ? height - 23 : height, shape: two ? Slanted(top: 30, bottom: isLast ? 0 : 30, right: 27) : Slanted(top: 53, bottom: isLast ? 0 : 53))
+                        tile(trips[i], isLast: isLast, width: two ? middle : w, height: two ? height - 23 : height, shape: two ? Slanted(top: 30, bottom: isLast ? 0 : 30, right: 27) : Slanted(top: 53, bottom: isLast ? 0 : 53))
                             .offset(y: two ? 23 : 0)
                         if two {
-                            tile(trips[i + 1], width: w - middle + 21, height: isLast ? height : height - 30, shape: Slanted(top: 23, bottom: isLast ? 0 : 23, left: 27))
+                            tile(trips[i + 1], isLast: isLast, width: w - middle + 21, height: isLast ? height : height - 30, shape: Slanted(top: 23, bottom: isLast ? 0 : 23, left: 27))
                                 .offset(x: middle - 21)
                         }
                     }
@@ -112,13 +112,13 @@ struct MemoriesScreen: View {
         .padding(.top, isUnderPhoto ? -46 : MB.Spacing.margin)
     }
 
-    private func tile(_ detail: TripDetail, width: CGFloat, height: CGFloat, shape: Slanted) -> some View {
+    private func tile(_ detail: TripDetail, isLast: Bool, width: CGFloat, height: CGFloat, shape: Slanted) -> some View {
         Button { model.go(.trip(detail.trip.id, playing: false)) } label: {
             TravelPhoto(name: detail.trip.coverPhoto ?? "")
                 .overlay(alignment: .bottom) { MB.Colors.photoFade.frame(height: height * 0.6) }
                 .overlay(alignment: .bottomLeading) {
                     Text(detail.trip.name).mbType(.memoryCaption).foregroundStyle(MB.Colors.onPhoto).lineLimit(1).minimumScaleFactor(0.7)
-                        .padding(.leading, shape.left > 0 ? 25 : 18).padding(.trailing, 30).padding(.bottom, 30)
+                        .padding(.leading, shape.left > 0 ? 25 : 18).padding(.trailing, 30).padding(.bottom, isLast ? 54 : 34)
                 }
                 .frame(width: width, height: height)
                 .clipShape(shape)

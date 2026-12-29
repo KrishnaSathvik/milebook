@@ -178,7 +178,7 @@ struct TimelineScreen: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, 21)
+            .padding(.top, 14)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("day-summary")
         }
@@ -257,7 +257,7 @@ struct DayList: View {
                         Text(item.title).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
                         Text(item.time).mbType(.label).foregroundStyle(MB.Colors.textSecondary)
                     }
-                    .padding(.top, 7)
+                    .padding(.top, -3)
                 } else {
                     Text(item.time).mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
                     HStack(alignment: .firstTextBaseline) {
@@ -287,7 +287,7 @@ struct DayList: View {
         case .stop, .last:
             Circle().fill(MB.Colors.background).stroke(MB.Colors.accent, lineWidth: 3.4).frame(width: 14.5, height: 14.5)
                 .background { Circle().fill(MB.Colors.background).frame(width: 23, height: 23) }
-                .padding(.top, { if case .last = item.kind { 10 } else { 19 } }())
+                .padding(.top, { if case .last = item.kind { 0 } else { 19 } }())
         }
     }
 

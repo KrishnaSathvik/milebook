@@ -220,7 +220,7 @@ private struct GroundView: View {
                 }
             }
             .mbType(.chartLabel, maxLines: 1).foregroundStyle(MB.Colors.textSecondary)
-            .padding(.leading, 44).padding(.top, 6).padding(.bottom, 14)
+            .padding(.leading, 44).padding(.top, 6).padding(.bottom, 10)
             Hairline()
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -248,7 +248,7 @@ private struct GroundView: View {
             Spacer()
             end(DateText.time(j.endedAt, timeZone: j.endTimeZone ?? j.timeZone), model.atlas.place(j.toPlaceID).map(placeName), .trailing)
         }
-        .padding(.vertical, 13)
+        .padding(.vertical, 10)
     }
 
     private func end(_ time: String, _ place: String?, _ side: HorizontalAlignment) -> some View {
