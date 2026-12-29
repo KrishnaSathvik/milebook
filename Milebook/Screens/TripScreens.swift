@@ -100,6 +100,7 @@ struct TripScreen: View {
     @State private var choosesPhoto = false
     /// True once the cover photo has scrolled away from behind the clock.
     @State private var isPastCover = false
+    @State private var isShown = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -142,14 +143,15 @@ struct TripScreen: View {
             topButtons(detail)
                 .background(isPastCover ? MB.Colors.background : .clear, ignoresSafeAreaEdges: .top)
         }
-        .onAppear { model.hasLightStatusBar = detail.trip.coverPhoto != nil && !isPastCover }
+        .onAppear { (isShown, model.hasLightStatusBar) = (true, detail.trip.coverPhoto != nil && !isPastCover) }
         .onChange(of: isPastCover) { model.hasLightStatusBar = detail.trip.coverPhoto != nil && !isPastCover }
         .onChange(of: opensMap) { model.hasLightStatusBar = !opensMap && detail.trip.coverPhoto != nil && !isPastCover }
-        .onDisappear { model.hasLightStatusBar = false }
+        .onDisappear { (isShown, model.hasLightStatusBar) = (false, false) }
         .fullScreenCover(isPresented: $opensMap) { FullMap(title: detail.trip.name, detail: detail).environment(model) }
         .sheet(isPresented: $edits) { EditTripSheet(tripID: tripID) { dismiss() } }
         .sheet(isPresented: $choosesPhoto) { TripPhotoSheet(tripID: tripID, photo: detail.trip.coverPhoto) { model.setCover($0, of: tripID) } }
-        .onChange(of: detail.trip.coverPhoto) { model.hasLightStatusBar = detail.trip.coverPhoto != nil && !isPastCover }
+        // A photo can also arrive while another page is on top of this one.
+        .onChange(of: detail.trip.coverPhoto) { if isShown { model.hasLightStatusBar = detail.trip.coverPhoto != nil && !isPastCover } }
         .task {
             guard startsPlaying, playCount == 0 else { return }
             // Let the screen settle and the map load before the route starts moving.
