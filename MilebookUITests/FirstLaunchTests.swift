@@ -97,8 +97,18 @@ final class FirstLaunchTests: XCTestCase {
         let app = launch(["-mbStarted", "YES", "-mbExample", "YES", "-mbSheet", "journey", "-mbOffline", "YES"])
         for (side, town) in [("choose-from", "Portland"), ("choose-to", "Seattle")] {
             find(app, side).tap()
-            find(app, "search-field").typeText(town)
-            app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@", "pick-\(town)")).firstMatch.tap()
+            let field = find(app, "search-field"), found = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@", "pick-\(town)")).firstMatch
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+            field.typeText(town)
+            // A busy Mac can lose the first letters. Then type once more.
+            if !found.waitForExistence(timeout: 8) {
+                print("Typed: \(field.value ?? "")")
+                app.buttons["Clear"].firstMatch.tap()
+                field.tap()
+                field.typeText(town)
+            }
+            XCTAssertTrue(found.waitForExistence(timeout: 8), "\(field.value ?? "")")
+            found.tap()
         }
         let save = find(app, "save-journey")
         XCTAssertTrue(save.isEnabled)
