@@ -32,7 +32,8 @@ Needs a paid Apple Developer membership.
 1. In App Store Connect, add a new app with the same bundle identifier. Its name has to be free in the App Store.
 2. In Xcode, choose Any iOS Device, then Product, Archive, then Distribute App, TestFlight Internal Only.
 3. In App Store Connect, open TestFlight, add yourself as an internal tester, and install the build with the TestFlight app.
-4. Before inviting people from outside: Apple reviews the first build and asks why the app uses location in the background. The answer is that it records journeys, and that recordings stay on the iPhone.
+4. App Store Connect asks whether the app uses encryption. That answer is yours to give. The facts: Milebook only uses what is built into iOS, for web requests and for the password on a backup.
+5. Before inviting people from outside: Apple reviews the first build and asks why the app uses location in the background. The answer is that it records journeys, and that recordings stay on the iPhone.
 
 ## Two rules
 
