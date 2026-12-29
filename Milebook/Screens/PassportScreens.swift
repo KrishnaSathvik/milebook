@@ -372,7 +372,7 @@ struct PlacesScreen: View {
         case .states: return c.states.map { Row(id: $0.code, title: Geography.shared.states.name($0.code) ?? $0.code, detail: "First visit \(shortDate($0.first))", value: days($0.days), spot: .state($0.code)) }
         case .cities: return c.cities.map { Row(id: $0.id, title: $0.name, detail: area($0), value: days($0.days), spot: .city($0)) }
         case .parks: return c.parks.map { Row(id: $0.code, title: $0.code, detail: "First visit \(shortDate($0.first))", value: days($0.days), spot: .park($0.code)) }
-        case .airports: return c.airports.map { a in Row(id: a.code, title: a.code, detail: Geography.shared.airport(a.code).map { let name = $0.name.replacing(" International", with: "").replacing(" Airport", with: ""); return name.localizedStandardContains($0.city) ? name : "\($0.city), \(name)" } ?? "", value: days(a.days), spot: .airport(a.code)) }
+        case .airports: return c.airports.map { a in Row(id: a.code, title: a.code, detail: airportName(a.code), value: days(a.days), spot: .airport(a.code)) }
         }
     }
 }
@@ -382,6 +382,13 @@ func countryName(_ code: String) -> String { Locale.current.localizedString(forR
 /// "Colorado" or "Italy"
 func area(_ c: PlaceCounts.City) -> String {
     c.country == "US" ? c.region.flatMap { Geography.shared.states.name($0) } ?? "United States" : countryName(c.country ?? "")
+}
+
+/// The city and the airport's own name, short enough for one line.
+@MainActor private func airportName(_ code: String) -> String {
+    guard let airport = Geography.shared.airport(code) else { return "" }
+    let name = airport.name.replacingOccurrences(of: " International", with: "").replacingOccurrences(of: " Airport", with: "")
+    return name.localizedStandardContains(airport.city) ? name : "\(airport.city), \(name)"
 }
 
 /// One country, state, city, park or airport: when you were there, and what you did.
