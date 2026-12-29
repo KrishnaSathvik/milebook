@@ -97,8 +97,8 @@ photos-memories 12 memories -mbToday 2026-06-02
 photos-memories-no-day 12 memories
 photos-entry 8 journal
 photos-share 9 share
-photos-edit-trip 9 trip -mbSheet edittrip
-photos-choose 9 trip -mbSheet photo
+photos-edit-trip 16 trip -mbSheet edittrip
+photos-choose 14 trip -mbSheet photo
 photos-write 6 memories -mbSheet write"
   done
 done
