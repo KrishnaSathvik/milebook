@@ -207,6 +207,13 @@ final class FirstLaunchTests: XCTestCase {
         find(app, "close-offer").tap()
         find(app, "trip-Colorado loop").tap()
 
+        // The poster takes the photo along.
+        find(app, "more").tap()
+        app.buttons["Share trip"].firstMatch.tap()
+        find(app, "share-button")
+        XCTAssertTrue(app.buttons["Change the photo"].firstMatch.exists)
+        find(app, "back").tap()
+
         // Another photo from the same trip, and then none.
         find(app, "more").tap()
         app.buttons["Change the photo"].firstMatch.tap()
