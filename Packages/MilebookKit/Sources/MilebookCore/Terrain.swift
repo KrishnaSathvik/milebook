@@ -160,7 +160,10 @@ public struct TerrainView: Sendable {
                 // Far away the lines would run together into white, so they get fainter there.
                 let crowd = min(max((0.30 - slope) / 0.22, 0), 1)
                 let strength = min(max(thin + 0.5 - off, 0), 1) * (0.18 + 0.82 * crowd)
-                out[i] = UInt8(min(strength * 215, 255))
+                // Close by there is room for a line in between, so the land in front isn't empty.
+                let room = min(max((0.075 - slope) / 0.03, 0), 1), w = v * 2, between = abs(w - w.rounded()) / (slope * 2)
+                let more = min(max(thin + 0.5 - between, 0), 1) * room * 0.85
+                out[i] = UInt8(min(max(strength, more) * 215, 255))
             }
         }
         lines = out
