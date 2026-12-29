@@ -372,7 +372,7 @@ struct PlacesScreen: View {
         case .states: return c.states.map { Row(id: $0.code, title: Geography.shared.states.name($0.code) ?? $0.code, detail: "First visit \(shortDate($0.first))", value: days($0.days), spot: .state($0.code)) }
         case .cities: return c.cities.map { Row(id: $0.id, title: $0.name, detail: area($0), value: days($0.days), spot: .city($0)) }
         case .parks: return c.parks.map { Row(id: $0.code, title: $0.code, detail: "First visit \(shortDate($0.first))", value: days($0.days), spot: .park($0.code)) }
-        case .airports: return c.airports.map { a in Row(id: a.code, title: a.code, detail: Geography.shared.airport(a.code).map { $0.name.localizedStandardContains($0.city) ? $0.name : "\($0.city), \($0.name)" } ?? "", value: days(a.days), spot: .airport(a.code)) }
+        case .airports: return c.airports.map { a in Row(id: a.code, title: a.code, detail: Geography.shared.airport(a.code).map { let name = $0.name.replacing(" International", with: "").replacing(" Airport", with: ""); return name.localizedStandardContains($0.city) ? name : "\($0.city), \(name)" } ?? "", value: days(a.days), spot: .airport(a.code)) }
         }
     }
 }
@@ -391,7 +391,7 @@ struct SpotScreen: View {
 
     var body: some View {
         let days = days, trips = trips(days)
-        TitledPage(title: title, detail: days.isEmpty ? nil : "\(days.count == 1 ? "1 day" : "\(days.count.formatted()) days"), first on \(shortDate(days.last!))") {
+        TitledPage(title: title, detail: days.isEmpty ? nil : "\(days.count == 1 ? "1 day" : "\(days.count.formatted()) days"), first visit \(shortDate(days.last!))") {
             switch spot {
             case .park(let name):
                 ParkStamp(park: name, day: days.last).frame(width: 265).frame(maxWidth: .infinity).padding(.bottom, MB.Spacing.section)

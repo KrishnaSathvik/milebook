@@ -61,7 +61,7 @@ enum ReliefRenderer {
     static func picture(_ tile: Tile, look: Relief.Look) async throws -> Data {
         let elevation = try await elevationWithMargin(tile)
         try Task.checkCancellation()
-        let pixels = Relief.shade(elevation: elevation, zoom: tile.z, latitude: tile.middleLatitude, look: look)
+        let pixels = Relief.shade(elevation: elevation, lakes: Lakes.mask(tile), zoom: tile.z, latitude: tile.middleLatitude, look: look)
         return try png(pixels, side: Relief.pictureSize)
     }
 

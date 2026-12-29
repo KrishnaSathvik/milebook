@@ -51,4 +51,23 @@ import Testing
         #expect(Tile(z: 3, x: 0, y: 0).neighbor(0, -1) == nil)
         #expect(abs(Tile(z: 1, x: 0, y: 0).middleLatitude - 66.51) < 0.01)
     }
+
+    /// Lake Superior has holes in the elevation data and no sea level, so it comes from its shore line.
+    @Test func bigLakesAreWater() throws {
+        func isWater(_ latitude: Double, _ longitude: Double, zoom: Int) -> Bool {
+            let world = Double(256 << zoom), r = latitude * .pi / 180
+            let x = (longitude + 180) / 360 * world, y = (1 - log(tan(r) + 1 / cos(r)) / .pi) / 2 * world
+            let tile = Tile(z: zoom, x: Int(x) / 256, y: Int(y) / 256), side = Relief.tileSize + 2 * Relief.margin
+            return Lakes.mask(tile)?[(Int(y) % 256 + Relief.margin) * side + Int(x) % 256 + Relief.margin] ?? false
+        }
+        #expect(Lakes.all.count == 406)
+        for zoom in [3, 5, 8, 12] {
+            #expect(isWater(47.5, -86.5, zoom: zoom))
+            #expect(isWater(43.5, -87.0, zoom: zoom))
+            #expect(!isWater(41.6, -88.3, zoom: zoom))
+            #expect(!isWater(39.7, -105.0, zoom: zoom))
+        }
+        #expect(!isWater(48.0, -88.9, zoom: 8)) // Isle Royale, an island in the lake
+        #expect(isWater(39.1, -120.04, zoom: 9)) // Lake Tahoe
+    }
 }

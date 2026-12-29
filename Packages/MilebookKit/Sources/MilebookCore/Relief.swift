@@ -20,15 +20,17 @@ public enum Relief {
 
     /// - Parameters:
     ///   - elevation: Square of meters, `tileSize + 2 * margin` on a side, top row first.
+    ///   - lakes: Which of these squares are lake, drawn like the sea.
     ///   - latitude: Middle of the tile.
     /// - Returns: `pictureSize` squared pixels, four bytes each: red, green, blue, 255.
-    public static func shade(elevation: [Float], zoom: Int, latitude: Double, look: Look) -> [UInt8] {
+    public static func shade(elevation: [Float], lakes: [Bool]? = nil, zoom: Int, latitude: Double, look: Look) -> [UInt8] {
         let source = tileSize + 2 * margin
         precondition(elevation.count == source * source)
         let side = source * 2, pad = margin * 2
 
         // The sea is flat: only land gets shading.
-        let sea = elevation.map { $0 <= 0 }
+        var sea = elevation.map { $0 <= 0 }
+        if let lakes { for i in sea.indices where lakes[i] { sea[i] = true } }
         var height = doubled(elevation.map { max($0, 0) }, side: source)
         height = blurred(height, side: side, sigma: 1.0)
         let soft = blurred(height, side: side, sigma: 4)
