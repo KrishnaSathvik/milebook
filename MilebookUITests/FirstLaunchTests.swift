@@ -270,8 +270,12 @@ final class FirstLaunchTests: XCTestCase {
         // The iPhone's own page with photos, which needs no permission.
         let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
-        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(app.descendants(matching: .any)["add-photo"].firstMatch.waitForNonExistence(timeout: 20))
+        // A busy Mac shows the page before it takes a tap.
+        for _ in 0..<4 where photo.exists {
+            photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            if photo.waitForNonExistence(timeout: 8) { break }
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["add-photo"].firstMatch.waitForNonExistence(timeout: 30), app.debugDescription)
         find(app, "more").tap()
         XCTAssertTrue(app.buttons["Change the photo"].firstMatch.waitForExistence(timeout: 5))
     }
