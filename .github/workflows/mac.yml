@@ -31,9 +31,10 @@ jobs:
           xcrun simctl boot "$sim"
       - name: Test the data and the maths
         if: inputs.what == 'tests' && (!contains(github.event.head_commit.message, '[only ') || contains(github.event.head_commit.message, '[pictures]'))
-        run: set -o pipefail; swift test --package-path Packages/MilebookKit 2>&1 | grep -vE '^\[|◇' | tail -90
+        run: set -o pipefail; swift test -Xswiftc -O --package-path Packages/MilebookKit 2>&1 | grep -vE '^\[|◇' | tail -90
+      # The walks still say something when a data test fails, so they go on. The job fails either way.
       - name: Build
-        if: inputs.what != 'release'
+        if: "!cancelled() && inputs.what != 'release'"
         run: |
           xcodebuild build-for-testing -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
             -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES -showBuildTimingSummary \
@@ -89,7 +90,7 @@ jobs:
         if: inputs.what == 'pictures'
         with: { name: "shots-${{ inputs.mac }}", path: shots }
       - name: Walk through the app as a new user
-        if: inputs.what == 'tests'
+        if: "!cancelled() && inputs.what == 'tests'"
         run: |
           set -o pipefail
           # Two invented years, so that the import is tested from the file to the last screen.
