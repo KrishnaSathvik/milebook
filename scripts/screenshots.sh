@@ -67,6 +67,11 @@ credits 4 credits
 notifications 4 notifications"
 for look in light dark; do
   shot "welcome-$look" $look 4
+  shot "first-choice-$look" $look 4 -mbOpen choice
+  shot "home-empty-track-$look" $look 4 "${new[@]}" -mbChose track
+  shot "home-empty-on-$look" $look 4 "${new[@]}" -mbChose track -mbTracks YES -mbAllowed YES
+  shot "home-empty-no-$look" $look 4 "${new[@]}" -mbChose track -mbTracks YES -mbDenied YES
+  shot "home-example-$look" $look 4 "${new[@]}" -mbExample YES
   shot "bring-history-$look" $look 4 -mbOpen bring
   shot "import-steps-$look" $look 4 -mbOpen steps
   shot "atlas-ready-$look" $look 4 -mbExample YES -mbOpen ready
@@ -126,7 +131,6 @@ for s in trip trips; do shot "large-photos-$s-light" light 9 "${new[@]}" -mbMine
 xcrun simctl ui "$sim" content_size large
 # Nothing there yet, no permission, no connection.
 for s in map timeline insights trips passport memories journals review imports notifications private export; do shot "empty-$s-light" light 4 "${new[@]}" -mbOpen $s; done
-shot "home-example-light" light 4 "${new[@]}" -mbExample YES
 shot "insights-december-light" light 4 "${mine[@]}" -mbToday 2026-12-28 -mbOpen insights
 shot "ready-to-record-light" light 5 "${new[@]}" -mbOpen "ready to record"
 shot "ready-to-record-dark" dark 5 "${new[@]}" -mbOpen "ready to record"
@@ -143,6 +147,8 @@ for s in home journey insights activity; do shot "km-$s-light" light 8 "${mine[@
 xcrun simctl ui "$sim" content_size accessibility-extra-large
 for s in home trip insights day review settings journal flight; do shot "large-$s-light" light 8 "${mine[@]}" -mbOpen $s; done
 shot "large-home-empty-light" light 4 "${new[@]}"
+shot "large-welcome-light" light 4
+shot "large-first-choice-light" light 4 -mbOpen choice
 shot "large-ready-light" light 5 "${new[@]}" -mbOpen "ready to record"
 shot "large-recording-light" light 8 "${mine[@]}" -mbOpen recording
 shot "large-bring-light" light 4 -mbOpen bring

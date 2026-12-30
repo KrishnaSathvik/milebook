@@ -155,9 +155,9 @@ extension TravelStore {
         if isFile {
             let isPhotos = source.kind == .photos, n = isPhotos ? report.visits : report.journeys
             notices.append(Notice(kind: .importDone, date: now, title: isPhotos ? "Your photos were added" : "\(source.name) was added",
-                                  detail: "\(n.formatted()) \(isPhotos ? n == 1 ? "place" : "places" : n == 1 ? "journey" : "journeys")"))
+                                  detail: "\(n.formatted()) \(isPhotos ? n == 1 ? "place" : "places" : n == 1 ? "route" : "routes")"))
             if report.needsCheck > 0 {
-                notices.append(Notice(kind: .review, date: now, title: report.needsCheck == 1 ? "One journey needs a look" : "\(report.needsCheck.formatted()) journeys need a look",
+                notices.append(Notice(kind: .review, date: now, title: report.needsCheck == 1 ? "One route needs a look" : "\(report.needsCheck.formatted()) routes need a look",
                                       detail: "They are not in your miles until you check them."))
             }
         } else {
@@ -170,7 +170,7 @@ extension TravelStore {
                 notices.append(Notice(kind: .newCountry, date: now, title: "First visit to \(Geography.shared.countries.name(c.code) ?? c.code)", detail: "Your \(ordinal(after.counts.countries.count)) country", about: c.code))
             }
             for p in after.counts.parks where !parks.contains(p.code) && !before.isEmpty {
-                notices.append(Notice(kind: .park, date: now, title: "\(p.code) National Park", detail: "You have a new stamp in your passport.", about: p.code))
+                notices.append(Notice(kind: .park, date: now, title: "\(p.code) National Park", detail: "You have a new stamp. Tap to see it.", about: p.code))
             }
             let text = DistanceText()
             let reached = Set(before.milestones(text).filter { $0.reached != nil }.map(\.id))

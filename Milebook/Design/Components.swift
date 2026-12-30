@@ -42,7 +42,7 @@ extension Tab {
         case .home: "Home"
         case .map: "Map"
         case .timeline: "Timeline"
-        case .insights: "Insights"
+        case .insights: "Stats"
         }
     }
 
@@ -645,13 +645,13 @@ struct NothingYet: View {
 
     var body: some View {
         // Only places from photos: there are travels, but no miles yet.
-        let explanation = model.atlas.isEmpty ? explanation : "Your photos show where you were, but not how far you went. Your miles show here once you have a journey."
+        let explanation = model.atlas.isEmpty ? explanation : "Your photos show where you were, but not how far you went. Your miles show here once you add a route."
         ScrollView {
             VStack(alignment: .leading, spacing: MB.Spacing.section) {
                 PageTitle(title: title, detail: explanation)
                 VStack(spacing: MB.Spacing.row) {
                     Button("Add past travels") { model.go(.bringHistory) }.buttonStyle(.main)
-                    if model.atlas.isEmpty { Button("See an example") { model.loadExample() }.buttonStyle(.outline) }
+                    if model.atlas.isEmpty { Button("See an example") { model.loadExample() }.buttonStyle(.link).accessibilityIdentifier("see-example") }
                 }
             }
             .padding(.horizontal, MB.Spacing.margin)
@@ -671,22 +671,21 @@ struct ExampleNote: View {
             Text("This is an example, not your travels.")
                 .mbType(.caption).foregroundStyle(MB.Colors.textPrimary)
             Spacer(minLength: 0)
-            Button("Remove") { asks = true }
+            Button("Start my own") { asks = true }
                 .buttonStyle(.plain)
                 .mbType(.caption).fontWeight(.bold)
                 .foregroundStyle(MB.Colors.accentText)
                 .frame(minWidth: MB.Size.touchTarget, minHeight: MB.Size.touchTarget)
-                .accessibilityLabel("Remove the example")
                 .accessibilityIdentifier("remove-example")
         }
         .padding(.horizontal, MB.Spacing.margin)
         .background(MB.Colors.fill)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .confirmationDialog("Remove the example?", isPresented: $asks, titleVisibility: .visible) {
-            Button("Remove the example", role: .destructive) { model.removeExample() }
-            Button("Keep it", role: .cancel) {}
+        .confirmationDialog("Start your own Milebook?", isPresented: $asks, titleVisibility: .visible) {
+            Button("Start my own") { model.removeExample() }
+            Button("Keep looking", role: .cancel) {}
         } message: {
-            Text("Milebook goes back to empty. You can open the example again later.")
+            Text("The example goes away. You can open it again later.")
         }
     }
 }

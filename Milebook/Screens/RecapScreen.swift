@@ -106,7 +106,7 @@ struct RecapScreen: View {
             Spacer()
             bigYear(r.year)
             Text("Your year in \(model.text.unit == .miles ? "miles" : "kilometers")").mbType(.memoryPlace).padding(.top, 4)
-            Text("\(r.journeys.formatted()) \(r.journeys == 1 ? "journey" : "journeys") on \(r.travelDays.formatted()) \(r.travelDays == 1 ? "day" : "days")").mbType(.memoryCaption).opacity(0.85).padding(.top, 10)
+            Text("\(r.journeys.formatted()) \(r.journeys == 1 ? "route" : "routes") on \(r.travelDays.formatted()) \(r.travelDays == 1 ? "day" : "days")").mbType(.memoryCaption).opacity(0.85).padding(.top, 10)
             Spacer()
             Spacer()
         }
@@ -173,7 +173,7 @@ struct RecapScreen: View {
     private func moving(_ r: Recap) -> some View {
         leaf("On the way") {
             if let j = r.longest {
-                Text("The longest journey").mbType(.memoryCaption).opacity(0.85)
+                Text("The longest route").mbType(.memoryCaption).opacity(0.85)
                 Text(model.atlas.title(j)).mbType(.memoryPlace)
                 Text(model.text.text(j.distance.total)).mbType(.recapMiles, maxLines: 1).padding(.top, 4)
             }

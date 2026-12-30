@@ -54,6 +54,7 @@ final class AppModel {
         if testing {
             settings.hasStarted = arguments.bool(forKey: "mbStarted")
             settings.tracks = arguments.bool(forKey: "mbTracks")
+            settings.firstChoice = arguments.string(forKey: "mbChose").flatMap(AppSettings.FirstChoice.init)
             if let unit = arguments.string(forKey: "mbUnits") { settings.units = .init(rawValue: unit) ?? .automatic }
         }
         store = Self.openStore()
@@ -196,7 +197,7 @@ final class AppModel {
         tab = .home
     }
 
-    /// After "Your travels are ready" and after "Start fresh", once: offer tracking.
+    /// After "Your travels are ready", once: offer tracking.
     func offerTrackingOrOpen() {
         if settings.tracks || settings.wasOfferedTracking || atlas.isExample { openAtlas() } else { go(.tracking) }
     }
@@ -209,9 +210,15 @@ final class AppModel {
         openAtlas()
     }
 
+    /// Somebody who has looked around wants their own travels next, so this leads to the first question again.
     func removeExample() {
-        openAtlas()
-        perform { try $0.removeExample() }
+        Task {
+            await change { try $0.removeExample() }
+            openAtlas()
+            guard !settings.tracks else { return }
+            settings.hasStarted = false
+            startPath = [.firstChoice]
+        }
     }
 
     func readNotices() {
@@ -240,15 +247,16 @@ final class AppModel {
         let trip = atlas.recentTrip?.id, legs = trip.map { atlas.journeys(in: $0) } ?? []
         func show(_ tab: Tab, _ pages: [Page]) { self.tab = tab; paths[tab] = pages }
         switch screen {
-        case "bring": startPath = [.bringHistory]
-        case "steps": startPath = [.bringHistory, .importSteps]
+        case "choice": startPath = [.firstChoice]
+        case "bring": startPath = [.firstChoice, .bringHistory]
+        case "steps": startPath = [.firstChoice, .bringHistory, .importSteps]
         case "ready":
             var report = ImportReport()
             (report.journeys, report.needsCheck) = (atlas.journeys.count, 12)
-            startPath = [.bringHistory, .atlasReady(ImportOutcome(report: report, sourceID: UUID(), trips: 3, newCountries: 8, newStates: 25))]
-        case "tracking": startPath = [.tracking]
+            startPath = [.firstChoice, .bringHistory, .atlasReady(ImportOutcome(report: report, sourceID: UUID(), trips: 3, newCountries: 8, newStates: 25))]
+        case "tracking": startPath = [.firstChoice, .tracking]
         case "trackingon": settings.tracks = true; show(.insights, [.settings, .tracking])
-        case "importing": startPath = [.bringHistory, .importing]
+        case "importing": startPath = [.firstChoice, .bringHistory, .importing]
         case "trip": if let trip { show(.home, [.trip(trip, playing: false)]) }
         case "play": if let trip { show(.home, [.trip(trip, playing: true)]) }
         case "journey": if legs.count > 4 { show(.home, [.trip(trip!, playing: false), .journey(legs[4].id)]) }

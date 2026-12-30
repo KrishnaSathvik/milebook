@@ -240,6 +240,7 @@ import UserNotifications
         #if DEBUG
         // A phone that said no, for pictures.
         if AppSettings.shared.isTesting, UserDefaults.standard.bool(forKey: "mbDenied") { permission = .denied; return }
+        if AppSettings.shared.isTesting, UserDefaults.standard.bool(forKey: "mbAllowed") { permission = .always; return }
         // One that only shares the rough area.
         if AppSettings.shared.isTesting, UserDefaults.standard.bool(forKey: "mbRough") { (permission, isRough) = (.whileOpen, true); return }
         #endif
@@ -400,7 +401,7 @@ enum Reminders {
         if settings.tellsRecap {
             let year = model.today.year, content = UNMutableNotificationContent()
             content.title = "Your \(year) recap is ready"
-            content.body = "See the miles, the places and the longest journey of the year."
+            content.body = "See the miles, the places and the longest route of the year."
             content.userInfo = ["recap": "\(year)"]
             if !model.atlas.isEmpty { await add("recap-\(year)", content, Day(year: year, month: 12, day: 28), hour: 10) }
         }

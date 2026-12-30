@@ -3,6 +3,73 @@ import MilebookStore
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The one question at the start: what do you want to do first? Everything else can wait.
+struct FirstChoiceScreen: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: MB.Spacing.row) {
+                VStack(alignment: .leading, spacing: 0) {
+                    BackButton().padding(.leading, -5).padding(.top, 3)
+                    PageTitle(title: "How do you want to start?", detail: "Pick one. You can do the others later.")
+                }
+                .padding(.bottom, MB.Spacing.tight)
+                card("Track from now on", "Milebook saves your drives, walks and flights by itself.", id: "choose-track") {
+                    // The drawn street map from the next page.
+                    Image(.streets).resizable().scaledToFill()
+                } action: {
+                    model.settings.firstChoice = .track
+                    model.go(.tracking)
+                }
+                card("Add past travels", "From Google Maps, your photos, a backup or by hand.", id: "choose-add") {
+                    MB.Colors.fill.overlay { Image(.paperMap).resizable().scaledToFit().padding(8) }
+                } action: {
+                    model.settings.firstChoice = .add
+                    model.go(.bringHistory)
+                }
+                card("See an example", "Look around with made-up trips first.", id: "choose-example") {
+                    Image(.exampleMaroonBells).resizable().scaledToFill()
+                } action: { model.loadExample() }
+                Button("Skip for now") { model.openAtlas() }
+                    .buttonStyle(.link).frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("skip")
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, MB.Spacing.margin)
+        }
+        .coversStatusBar()
+    }
+
+    private func card(_ title: String, _ detail: String, id: String, @ViewBuilder picture: () -> some View, action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous)
+        return Button(action: action) {
+            HStack(spacing: MB.Spacing.margin) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).mbType(.tripName).foregroundStyle(MB.Colors.textPrimary)
+                    Text(detail).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, MB.Spacing.margin)
+                // Large text needs the whole width.
+                if !textSize.isAccessibilitySize {
+                    Color.clear.frame(width: 112).overlay { picture() }.clipped().accessibilityHidden(true)
+                }
+            }
+            .padding(.leading, MB.Spacing.margin)
+            .frame(maxWidth: .infinity, minHeight: 136, alignment: .leading)
+            .background(MB.Colors.surface)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(MB.Colors.divider, lineWidth: MB.Size.hairline) }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+}
+
 /// Where old travels come from.
 struct BringHistoryScreen: View {
     @Environment(AppModel.self) private var model
@@ -17,13 +84,12 @@ struct BringHistoryScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if model.hasStarted { BackButton().padding(.leading, -5).padding(.top, 3) }
+                BackButton().padding(.leading, -5).padding(.top, 3)
                 VStack(alignment: .leading, spacing: -5) { Text("Add your"); Text("past travels") }
                     .mbType(.screenTitle).foregroundStyle(MB.Colors.textPrimary)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
-                    .padding(.top, model.hasStarted ? 0 : 16)
-                Text("Start with the travels you already have.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                Text("Choose where they are. You can add more later.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                     .padding(.top, 5)
                 Image(.paperMap).resizable().scaledToFit()
                     .frame(maxWidth: .infinity).frame(height: 196)
@@ -44,16 +110,6 @@ struct BringHistoryScreen: View {
             .padding(.bottom, MB.Spacing.margin)
         }
         .coversStatusBar()
-        .safeAreaInset(edge: .bottom) {
-            if !model.hasStarted {
-                Button("Start fresh") { model.offerTrackingOrOpen() }
-                    .buttonStyle(.strong)
-                    .accessibilityIdentifier("start-fresh")
-                    .padding(.horizontal, MB.Spacing.margin)
-                    .padding(.vertical, MB.Spacing.row)
-                    .background(MB.Colors.background)
-            }
-        }
         .fileImporter(isPresented: $picksFiles, allowedContentTypes: wantsBackup ? FileKinds.backup : FileKinds.all, allowsMultipleSelection: !wantsBackup) { result in
             if case .success(let urls) = result, !urls.isEmpty { model.importer.open(urls, onlyBackup: wantsBackup) }
         }
@@ -288,7 +344,7 @@ struct ImportingScreen: View {
         if model.importer.isBackup { return share < 0.5 ? "Reading your file" : "Putting everything back" }
         return switch share {
         case ..<0.5: model.importer.isPhotos ? "Looking through your photos" : "Reading your file"
-        case ..<0.72: "Putting journeys together"
+        case ..<0.72: "Finding your routes"
         case ..<0.88: "Fixing mistakes"
         default: "Finding your trips"
         }
@@ -341,7 +397,7 @@ struct AtlasReadyScreen: View {
                     if waiting > 0 || (atlas.isExample && outcome.report.needsCheck > 0) {
                         let count = atlas.isExample ? atlas.review(.all).count : waiting
                         Button { model.go(.review) } label: {
-                            LinkRow(title: count == 1 ? "Review 1 journey" : "Review \(count.formatted()) journeys").frame(minHeight: 57)
+                            LinkRow(title: count == 1 ? "Check 1 route" : "Check \(count.formatted()) routes").frame(minHeight: 57)
                         }
                         .buttonStyle(RowButtonStyle())
                         .accessibilityIdentifier("review")
@@ -351,6 +407,13 @@ struct AtlasReadyScreen: View {
                         ExplainsKinds { RecordedEstimated(sum: atlas.totals.lifetime, text: model.text, gap: 19) }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, MB.Spacing.row)
+                    }
+                    if !atlas.trips.isEmpty {
+                        // The two words that the rest of Milebook uses, explained where they are met first.
+                        Text("Milebook found \(atlas.journeys.count.formatted()) \(atlas.journeys.count == 1 ? "route" : "routes") and \(atlas.trips.count == 1 ? "1 trip" : "\(atlas.trips.count.formatted()) trips"). A route is one drive, walk or flight. A trip is a time away from home, made of routes.")
+                            .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, MB.Spacing.row)
                     }
                     let fixed = outcome.report.corrected + outcome.report.jumpsRemoved
                     if fixed > 0 {

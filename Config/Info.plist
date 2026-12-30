@@ -14,9 +14,9 @@
 		<string>location</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Milebook draws your journeys and counts their miles. Your location stays on this iPhone.</string>
+	<string>Milebook draws the routes you travel and counts their miles. Your location stays on this iPhone.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>With Always, Milebook notices when you set off and records the whole journey, even when it is closed. Your location stays on this iPhone.</string>
+	<string>With Always, Milebook notices when you set off and records the whole route, even when it is closed. Your location stays on this iPhone.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Your motion tells Milebook whether you were walking, cycling or driving.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -55,7 +55,7 @@ jobs:
           plutil -p $app/Info.plist
           ls $app/PrivacyInfo.xcprivacy
           # Test switches must not be in the app people get.
-          ! strings $app/Milebook | grep -E '^mb(Reset|Open|Sheet|Fill|File|Denied|Rough|Copy|Hold|Backup|Cancel)$'
+          ! strings $app/Milebook | grep -E '^mb(Reset|Open|Sheet|Fill|File|Denied|Rough|Allowed|Chose|Copy|Hold|Backup|Cancel)$'
       - uses: actions/cache/save@v4
         if: always() && inputs.what != 'release'
         with:
@@ -108,6 +108,7 @@ jobs:
           echo "Photos on the simulator before: $(photos)"
           xcrun simctl addmedia "$SIM" Milebook/Resources/Assets.xcassets/ExampleDreamLake.imageset/dream-lake.jpg
           echo "and after: $(photos)"
+          xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3 --operatorName ""
           only=$(sed -nE 's/.*\[only ([^]]+)\].*/\1/p' <<< "$MESSAGE" | head -1)
           # Next to [pictures] those are names of pictures, not of tests.
           [[ "$MESSAGE" == *"[pictures]"* ]] && only=
@@ -118,6 +119,12 @@ jobs:
             "${pick[@]}" -derivedDataPath build 2>&1 | grep --line-buffered -E "Test Case.*(passed|failed|skipped)|error:|Executed|Typed|SAW:|No Photos|Unable to Load" | cut -c1-14000 | tee walk.log
           # No test at all is not a pass.
           grep -q "Test Case.*passed" walk.log
+      - name: Pictures the walks took, as text
+        if: "!cancelled() && inputs.what == 'tests'"
+        run: |
+          cd /tmp/milebook-test/walk 2> /dev/null || exit 0
+          for f in *.png; do sips -s format jpeg -s formatOptions 80 "$f" --out "${f%.png}.jpg" > /dev/null; done
+          tar -cf - *.jpg | base64 -b 3000 | sed 's/^/SHOT:/'
       - name: Why it crashed, if it did
         if: failure() && inputs.what == 'tests'
         run: python3 scripts/crash.py ~/Library/Logs/DiagnosticReports

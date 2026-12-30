@@ -256,13 +256,13 @@ struct MapScreen: View {
                 if let drawn, drawn.count > 0 {
                     RouteMap(lines: [], lineWidth: 2.6, isInteractive: true, covered: UIEdgeInsets(top: 110, left: 0, bottom: 120, right: 0), sides: 24, centerCount: centers,
                              file: drawn.file, area: drawn.area, tapped: { id in chosen = id.flatMap(UUID.init) },
-                             summary: "Map with \(drawn.count) journeys.")
+                             summary: "Map with \(drawn.count) routes.")
                         .ignoresSafeArea(edges: .top)
                         .accessibilityIdentifier("all-routes")
                 } else {
                     MB.Colors.fill.ignoresSafeArea(edges: .top)
                     if !isDrawing && drawn != nil {
-                        Text(year == nil && mode == nil ? "None of your journeys has a route yet." : "No routes for this choice.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                        Text(year == nil && mode == nil ? "None of your routes can be drawn yet." : "No routes for this choice.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                             .frame(maxHeight: .infinity)
                     }
                 }
@@ -291,7 +291,7 @@ struct MapScreen: View {
                 .accessibilityIdentifier("map-mode")
             Spacer()
             Button { centers += 1 } label: { RoundIcon(symbol: "arrow.up.left.and.arrow.down.right") }.accessibilityLabel("Show all routes")
-            Button { model.go(.recording) } label: { RoundIcon(symbol: "record.circle") }.accessibilityLabel("Record a journey").accessibilityIdentifier("record")
+            Button { model.go(.recording) } label: { RoundIcon(symbol: "record.circle") }.accessibilityLabel("Record a route").accessibilityIdentifier("record")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 13)

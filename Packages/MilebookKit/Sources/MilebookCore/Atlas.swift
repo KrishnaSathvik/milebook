@@ -167,7 +167,7 @@ extension TravelMode {
         case .bus: "Bus ride"
         case .subway: "Subway ride"
         case .boat: "Boat ride"
-        case .other, .unknown: "Journey"
+        case .other, .unknown: "Route"
         }
     }
 

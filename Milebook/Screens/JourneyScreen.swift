@@ -10,7 +10,7 @@ struct JourneyScreen: View {
         if let journey = model.atlas.journey(journeyID) {
             if journey.mode == .plane { FlightView(journey: journey) } else { GroundView(journey: journey) }
         } else {
-            TitledPage(title: "This journey is gone", detail: "It was removed from your travels.") { EmptyView() }
+            TitledPage(title: "This route is gone", detail: "It was removed from your travels.") { EmptyView() }
         }
     }
 }
@@ -69,10 +69,10 @@ private struct JourneyMenu: ViewModifier {
                 if journey.mode == .plane { AddFlightSheet(editing: journey) } else { EditJourneySheet(journey: journey) }
             }
             .sheet(isPresented: $splits) { SplitSheet(journey: journey) }
-            .confirmationDialog("Delete this journey?", isPresented: $deletes, titleVisibility: .visible) {
-                Button("Delete journey", role: .destructive) { dismiss(); model.delete(journey) }
+            .confirmationDialog("Delete this route?", isPresented: $deletes, titleVisibility: .visible) {
+                Button("Delete route", role: .destructive) { dismiss(); model.delete(journey) }
                 Button("Keep it", role: .cancel) {}
-            } message: { Text("Its miles leave your totals. This can't be undone.") }
+            } message: { Text("Its miles go with it. This can't be undone.") }
     }
 }
 
@@ -97,10 +97,10 @@ private struct GroundView: View {
                     Spacer()
                     MoreMenu {
                         if !route.isEmpty { Button("Play the route", systemImage: "play") { model.go(.replay(.journey(j.id))) } }
-                        if !route.isEmpty && j.distance.total > 1500 && !j.needsCheck { Button("Split journey", systemImage: "scissors") { splits = true } }
+                        if !route.isEmpty && j.distance.total > 1500 && !j.needsCheck { Button("Split route", systemImage: "scissors") { splits = true } }
                         if let next = model.next(after: j) { Button("Join with \(model.atlas.title(next))", systemImage: "arrow.triangle.merge") { model.join(j, next) } }
-                        if j.leftOut { Button("Count in totals", systemImage: "plus.circle") { model.count(j) } } else { Button("Leave out of totals", systemImage: "minus.circle") { model.leaveOut([j]) } }
-                        Button("Delete journey", systemImage: "trash", role: .destructive) { deletes = true }
+                        if j.leftOut { Button("Count this \(j.mode == .plane ? "flight" : "route")", systemImage: "plus.circle") { model.count(j) } } else { Button("Don't count this \(j.mode == .plane ? "flight" : "route")", systemImage: "minus.circle") { model.leaveOut([j]) } }
+                        Button("Delete route", systemImage: "trash", role: .destructive) { deletes = true }
                     }
                 }
                 .padding(.horizontal, 13).padding(.top, 3)
@@ -139,7 +139,7 @@ private struct GroundView: View {
             .contentShape(Rectangle())
             .onTapGesture { model.go(.replay(.journey(j.id))) }
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Plays this journey on the map")
+            .accessibilityHint("Plays this route on the map")
             .accessibilityIdentifier("journey-map")
     }
 
@@ -160,7 +160,7 @@ private struct GroundView: View {
 
     private var checkRow: some View {
         Button { model.go(.check(journey.id)) } label: {
-            LinkRow(title: journey.checkReason?.title ?? "Check this journey", value: "Not counted yet")
+            LinkRow(title: journey.checkReason?.title ?? "Check this route", value: "Not counted yet")
         }
         .buttonStyle(RowButtonStyle())
     }
@@ -277,7 +277,7 @@ private struct GroundView: View {
         }
         Hairline()
         ValueRow(name: "Distance") {
-            if j.leftOut { Text("Left out of totals").mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary) } else { RecordedEstimated(sum: j.distance, text: model.text) }
+            if j.leftOut { Text("Not counted").mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary) } else { RecordedEstimated(sum: j.distance, text: model.text) }
         }
         if let source = model.atlas.sources.first(where: { $0.id == j.sourceID }) {
             Hairline()
@@ -309,7 +309,7 @@ private struct FlightView: View {
                     Spacer()
                     MoreMenu {
                         if !route.isEmpty { Button("Play the route", systemImage: "play") { model.go(.replay(.journey(j.id))) } }
-                        if j.leftOut { Button("Count in totals", systemImage: "plus.circle") { model.count(j) } } else { Button("Leave out of totals", systemImage: "minus.circle") { model.leaveOut([j]) } }
+                        if j.leftOut { Button("Count this \(j.mode == .plane ? "flight" : "route")", systemImage: "plus.circle") { model.count(j) } } else { Button("Don't count this \(j.mode == .plane ? "flight" : "route")", systemImage: "minus.circle") { model.leaveOut([j]) } }
                         Button("Delete flight", systemImage: "trash", role: .destructive) { deletes = true }
                     }
                 }

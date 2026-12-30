@@ -5,6 +5,7 @@ struct HomeScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var adds = false
+    @State private var writes = false
 
     var body: some View {
         ScrollView {
@@ -13,18 +14,23 @@ struct HomeScreen: View {
                     Text("MILEBOOK").mbType(.wordmark).foregroundStyle(MB.Colors.textPrimary)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
-                    NavigationLink(value: Page.notifications) {
-                        let isNew = model.notices.contains { !$0.isRead }
-                        Image(systemName: "bell").font(.system(size: 20)).foregroundStyle(MB.Colors.textPrimary)
-                            .overlay(alignment: .topTrailing) {
-                                if isNew { Circle().fill(MB.Colors.accent).frame(width: 8, height: 8).offset(x: 1, y: -1) }
-                            }
-                            .frame(width: MB.Size.touchTarget, height: MB.Size.touchTarget)
-                            .contentShape(Rectangle())
-                            .accessibilityLabel(isNew ? "Notifications, something new" : "Notifications")
+                    HStack(spacing: -4) {
+                        if !model.atlas.isEmpty { addMenu }
+                        NavigationLink(value: Page.notifications) {
+                            let isNew = model.notices.contains { !$0.isRead }
+                            Image(systemName: "bell").font(.system(size: 20)).foregroundStyle(MB.Colors.textPrimary)
+                                .overlay(alignment: .topTrailing) {
+                                    if isNew { Circle().fill(MB.Colors.accent).frame(width: 8, height: 8).offset(x: 1, y: -1) }
+                                }
+                                .frame(width: MB.Size.touchTarget, height: MB.Size.touchTarget)
+                                .contentShape(Rectangle())
+                                .accessibilityLabel(isNew ? "Notifications, something new" : "Notifications")
+                        }
+                        .accessibilityIdentifier("bell")
+                        NavigationLink(value: Page.settings) { PlainIcon(symbol: "gearshape") }
+                            .buttonStyle(.plain).accessibilityLabel("Settings").accessibilityIdentifier("home-settings")
                     }
-                    .accessibilityIdentifier("bell")
-                    .padding(.trailing, -6)
+                    .padding(.trailing, -10)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, -2)
@@ -33,6 +39,22 @@ struct HomeScreen: View {
         }
         .coversStatusBar()
         .sheet(isPresented: $adds) { AddJourneySheet() }
+        .sheet(isPresented: $writes) { EntrySheet(entry: model.newEntry(on: model.today, trip: nil), isNew: true) }
+    }
+
+    /// Everything that can be added, in one place, each with a word on what it is.
+    private var addMenu: some View {
+        Menu {
+            if !model.tracker.isRecording {
+                Button { model.go(.recording) } label: { Text("Record a route"); Text("Start now, stop when you arrive"); Image(systemName: "record.circle") }
+            }
+            Button { adds = true } label: { Text("Add a route"); Text("One drive, walk or flight from before"); Image(systemName: "point.topleft.down.to.point.bottomright.curvepath") }
+            Button { model.go(.bringHistory) } label: { Text("Add past travels"); Text("From Google Maps, photos or other apps"); Image(systemName: "square.and.arrow.down") }
+            Button { writes = true } label: { Text("Write something down"); Text("For today or any other day"); Image(systemName: "square.and.pencil") }
+        } label: { PlainIcon(symbol: "plus") }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add")
+            .accessibilityIdentifier("home-plus")
     }
 
     private func miles(_ caption: String) -> some View {
@@ -56,7 +78,7 @@ struct HomeScreen: View {
             .padding(.horizontal, 18)
             .padding(.top, 7)
         WorldMap(flights: atlas.flights, cities: counts.cities.map(\.coordinate), latest: atlas.latestPlace?.coordinate)
-            .padding(.top, 17)
+            .padding(.top, 10)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("World map with \(atlas.flights.count) flight routes and \(counts.cities.count) cities.")
 
@@ -72,10 +94,41 @@ struct HomeScreen: View {
             count(counts.cities.count, counts.cities.count == 1 ? "City" : "Cities", .cities)
         }
         .padding(.leading, 18)
-        .padding(.top, 17)
+        .padding(.top, 12)
+        shortcuts
 
         if let trip = atlas.recentTrip.flatMap({ atlas.detail($0.id) }) { recent(trip) } else { Color.clear.frame(height: MB.Spacing.margin) }
         rows
+    }
+
+    /// Trips and Memories, in sight without scrolling.
+    private var shortcuts: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: MB.Spacing.row) { shortcutLinks }
+            VStack(spacing: MB.Spacing.row) { shortcutLinks }
+        }
+        .padding(.horizontal, MB.Spacing.margin)
+        .padding(.top, 14)
+    }
+
+    @ViewBuilder private var shortcutLinks: some View {
+        shortcut("Trips", "suitcase", .trips, "home-trips")
+        shortcut("Memories", "photo.on.rectangle", .memories, "home-memories")
+    }
+
+    private func shortcut(_ title: String, _ symbol: String, _ page: Page, _ id: String) -> some View {
+        NavigationLink(value: page) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).accessibilityHidden(true)
+                Text(title).mbType(.button, maxLines: 1)
+            }
+            .foregroundStyle(MB.Colors.textPrimary)
+            .fixedSize()
+            .frame(maxWidth: .infinity, minHeight: MB.Size.touchTarget)
+            .background(MB.Colors.fill, in: RoundedRectangle(cornerRadius: MB.Radius.button, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 
     private func count(_ value: Int, _ name: String, _ list: PlaceList) -> some View {
@@ -109,83 +162,79 @@ struct HomeScreen: View {
             }
         }
         .padding(.horizontal, MB.Spacing.margin)
-        .padding(.top, 17)
-        .padding(.bottom, 17)
+        .padding(.top, 12)
+        .padding(.bottom, 14)
     }
 
     private func hasRoute(_ detail: TripDetail) -> Bool { detail.legs.contains { !$0.journey.leftOut && !model.route($0.id).isEmpty } }
 
-    private var rows: some View {
-        let atlas = model.atlas, waiting = atlas.totals.waitingForCheck
-        return VStack(spacing: 0) {
-            Hairline()
-            if waiting > 0 {
-                row("Review journeys", waiting == 1 ? "1 to check" : "\(waiting.formatted()) to check", .review, "home-review")
-            } else if case let out = atlas.journeys.count(where: \.leftOut), out > 0 {
-                // The way back for what was left out.
-                row("Review journeys", "\(out.formatted()) left out", .review, "home-review")
+    /// Only what waits for the person, or what they chose not to count: the way back for it.
+    @ViewBuilder private var rows: some View {
+        let waiting = model.atlas.totals.waitingForCheck, out = model.atlas.journeys.count(where: \.leftOut)
+        if waiting > 0 || out > 0 {
+            VStack(spacing: 0) {
+                Hairline()
+                NavigationLink(value: Page.review) { LinkRow(title: "Routes to check", value: waiting > 0 ? waiting.formatted() : "\(out.formatted()) not counted") }
+                    .buttonStyle(RowButtonStyle()).accessibilityIdentifier("home-review")
+                Hairline()
             }
-            if !atlas.trips.isEmpty { row("All trips", atlas.trips.count.formatted(), .trips, "home-trips") }
-            row("Memories", atlas.memories(on: model.today).isEmpty ? "" : "On this day", .memories, "home-memories")
-            Button { adds = true } label: { LinkRow(title: "Add a journey") }
-                .buttonStyle(RowButtonStyle()).accessibilityIdentifier("home-add")
-            Hairline()
-            Button { model.go(.bringHistory) } label: { LinkRow(title: "Add past travels") }
-                .buttonStyle(RowButtonStyle()).accessibilityIdentifier("home-bring")
-            Hairline()
-        }
-        .padding(.horizontal, 18)
-        .padding(.bottom, MB.Spacing.section)
-    }
-
-    private func row(_ title: String, _ value: String, _ page: Page, _ id: String) -> some View {
-        VStack(spacing: 0) {
-            NavigationLink(value: page) { LinkRow(title: title, value: value) }
-                .buttonStyle(RowButtonStyle()).accessibilityIdentifier(id)
-            Hairline()
+            .padding(.horizontal, 18)
+            .padding(.bottom, MB.Spacing.section)
         }
     }
 
     // MARK: Nothing yet
 
+    /// The one thing to do next, after what they chose at the start.
+    private enum Next { case track, fix, add }
+
+    private var next: Next {
+        if model.tracker.works { return .add }
+        if model.settings.tracks { return .fix }
+        return model.settings.firstChoice == .track ? .track : .add
+    }
+
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let next = next
+        return VStack(alignment: .leading, spacing: 0) {
             miles("Your miles will add up here")
             WorldMap()
                 .padding(.top, 34)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: MB.Spacing.tight) {
-                Text("No travels yet").mbType(.tripName).foregroundStyle(MB.Colors.textPrimary)
+                Text(model.tracker.works ? "Tracking is on" : "No travels yet").mbType(.tripName).foregroundStyle(MB.Colors.textPrimary)
                     .accessibilityAddTraits(.isHeader)
-                Text(model.tracker.works ? "Your next journey shows up here by itself. You can also add the travels you already have."
-                     : model.settings.tracks ? "Tracking is on, but your iPhone doesn't let Milebook see where you are. You can still add the travels you already have."
-                     : "Add the travels you already have, or record your next journey. The example is made up, and you can remove it at any time.")
+                Text(model.tracker.works ? "Your next drive, walk or flight shows up here by itself."
+                     : next == .fix ? "Tracking is on, but your iPhone doesn't let Milebook see where you are."
+                     : next == .track ? "Turn on tracking, and your drives, walks and flights show up here by themselves."
+                     : "Add the travels you already have, or track new ones from now on.")
                     .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
-                VStack(spacing: MB.Spacing.row) {
-                    Button("Add past travels") { model.go(.bringHistory) }
-                        .buttonStyle(.main).accessibilityIdentifier("bring-history")
-                    // Next to each other when they fit, so that the example is in sight too.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: MB.Spacing.row) { recordOrTrack }
-                        VStack(spacing: MB.Spacing.row) { recordOrTrack }
+                Group {
+                    switch next {
+                    case .track: Button("Turn on tracking") { model.go(.tracking) }.accessibilityIdentifier("turn-on")
+                    case .fix: Button("Fix tracking") { model.go(.tracking) }.accessibilityIdentifier("turn-on")
+                    case .add: Button("Add past travels") { model.go(.bringHistory) }.accessibilityIdentifier("bring-history")
                     }
-                    Button("See an example") { withAnimation { model.loadExample() } }
-                        .buttonStyle(.outline).accessibilityIdentifier("see-example")
                 }
+                .buttonStyle(.main)
                 .padding(.top, MB.Spacing.row)
+                VStack(spacing: 0) {
+                    if next != .add { link("Add past travels", "bring-history") { model.go(.bringHistory) } }
+                    if next == .add && !model.tracker.works { link("Track from now on", "turn-on") { model.go(.tracking) } }
+                    // While one is being recorded, the bar over the tabs leads to it.
+                    if !model.tracker.isRecording { link("Record one route", "home-record") { model.go(.recording) } }
+                    link("See an example", "see-example", isLast: true) { withAnimation { model.loadExample() } }
+                }
             }
-            .padding(.horizontal, MB.Spacing.margin)
+            .padding(.horizontal, 18)
             .padding(.vertical, MB.Spacing.section)
         }
     }
 
-    @ViewBuilder private var recordOrTrack: some View {
-        // While one is being recorded, the bar over the tabs leads to it.
-        if !model.tracker.isRecording {
-            Button("Record a journey") { model.go(.recording) }.buttonStyle(.outline).accessibilityIdentifier("home-record")
-        }
-        if !model.tracker.works {
-            Button(model.settings.tracks ? "Fix tracking" : "Turn on tracking") { model.go(.tracking) }.buttonStyle(.outline).accessibilityIdentifier("turn-on")
+    private func link(_ title: String, _ id: String, isLast: Bool = false, action: @escaping () -> Void) -> some View {
+        VStack(spacing: 0) {
+            Button(action: action) { LinkRow(title: title) }.buttonStyle(RowButtonStyle()).accessibilityIdentifier(id)
+            if !isLast { Hairline() }
         }
     }
 }
@@ -200,7 +249,7 @@ struct MapCard: View {
         let route = model.trip(detail.trip.id)?.route ?? [], shape = RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             if !route.isEmpty {
-                RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26).frame(height: 172)
+                RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26).frame(height: 136)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(overline).mbType(.caption).foregroundStyle(MB.Colors.textSecondary)

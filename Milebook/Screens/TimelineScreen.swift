@@ -64,7 +64,7 @@ struct TimelineScreen: View {
             MoreMenu {
                 Button("Go to a date", systemImage: "calendar") { picks = true }
                 if let last = model.atlas.days.last(where: { $0 <= model.today }) { Button("Latest day", systemImage: "arrow.right.to.line") { day = last } }
-                Button("Add a journey", systemImage: "plus") { adds = true }
+                Button("Add a route", systemImage: "plus") { adds = true }
                 Button("Write about this day", systemImage: "square.and.pencil") { writes = newEntry() }
             }
         }
@@ -215,7 +215,7 @@ struct DayList: View {
     var body: some View {
         let items = items
         if items.isEmpty {
-            Text(model.atlas.journeys(on: day).isEmpty ? "Nothing is known about this day." : "You left out what you did on this day. You find it in Review journeys, under Left out.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+            Text(model.atlas.journeys(on: day).isEmpty ? "Nothing is known about this day." : "You chose not to count this day's routes. To count them again, tap Routes to check on Home, then Not counted.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
         }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(items) { item in

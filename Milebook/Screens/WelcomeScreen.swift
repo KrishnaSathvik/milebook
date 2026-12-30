@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The first thing anyone sees. One question, one button.
+/// The first thing anyone sees: what this is, what happens to your data, and one button.
 struct WelcomeScreen: View {
     let start: () -> Void
 
@@ -27,11 +27,21 @@ struct WelcomeScreen: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .safeAreaInset(edge: .bottom) {
-                Button("Get started", action: start)
-                    .buttonStyle(.strong)
-                    .padding(.horizontal, MB.Spacing.margin)
-                    .padding(.bottom, 24)
-                    .accessibilityIdentifier("get-started")
+                VStack(alignment: .leading, spacing: MB.Spacing.tight) {
+                    Text("See everywhere you've been, and how many miles you've traveled.").mbType(.sectionTitle).foregroundStyle(MB.Colors.textPrimary)
+                    Text("Private: your travels stay on this iPhone, with no account.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+                    Button("Get started", action: start)
+                        .buttonStyle(.strong)
+                        .padding(.top, MB.Spacing.row)
+                        .accessibilityIdentifier("get-started")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, MB.Spacing.margin)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // The globe sinks behind the words, so they are easy to read.
+                .background { MB.Colors.background.ignoresSafeArea(edges: .bottom) }
+                .background(alignment: .top) { LinearGradient(colors: [MB.Colors.background.opacity(0), MB.Colors.background], startPoint: .top, endPoint: .bottom).frame(height: 70).offset(y: -70) }
             }
             .background(alignment: .topTrailing) {
                 ZStack(alignment: .topLeading) {

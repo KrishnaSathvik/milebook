@@ -13,16 +13,16 @@ struct TripsScreen: View {
 
     var body: some View {
         let atlas = model.atlas, shown = found?.compactMap { atlas.trip($0.id) } ?? atlas.trips
-        TitledPage(title: "Trips") {
+        TitledPage(title: "Trips", detail: atlas.trips.isEmpty ? nil : "Your nights away from home. Every drive, walk or flight in a trip is a route.") {
             MoreMenu {
-                Button("Add a journey", systemImage: "plus") { adds = true }
+                Button("Add a route", systemImage: "plus") { adds = true }
                 Button("Look for trips again", systemImage: "arrow.clockwise") { Task { made = await model.change { try $0.lookForTripsAgain() } } }
             }
         } content: {
             if atlas.trips.isEmpty {
-                Text("A trip is made by itself when you spend a night away from home. You can also add an old one by hand.")
+                Text("When you spend a night away from home, Milebook makes a trip of it. Every drive, walk or flight in a trip is a route. You can also add old ones by hand.")
                     .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, MB.Spacing.margin)
-                Button("Add a journey") { adds = true }.buttonStyle(.main)
+                Button("Add a route") { adds = true }.buttonStyle(.main)
             } else {
                 SearchField(prompt: "Search trips", text: $search).padding(.horizontal, -2).padding(.top, -4).padding(.bottom, 16)
                 if shown.isEmpty {
@@ -134,12 +134,10 @@ struct TripScreen: View {
                     if leg.id != detail.legs.last?.id { Hairline().padding(.horizontal, 18) }
                 }
                 let entries = model.atlas.entries.filter { $0.tripID == tripID }
-                if !entries.isEmpty {
-                    Hairline().padding(.horizontal, 18)
-                    Button { model.go(entries.count == 1 ? .entry(entries[0].id) : .journal(tripID)) } label: { LinkRow(title: "Trip journal", value: entries.count == 1 ? "1 entry" : "\(entries.count) entries") }
-                        .buttonStyle(RowButtonStyle()).padding(.horizontal, 18)
-                        .accessibilityIdentifier("trip-journal")
-                }
+                Hairline().padding(.horizontal, 18)
+                Button { model.go(entries.count == 1 ? .entry(entries[0].id) : .journal(tripID)) } label: { LinkRow(title: "Trip journal", value: entries.isEmpty ? "Write something down" : entries.count == 1 ? "1 entry" : "\(entries.count) entries") }
+                    .buttonStyle(RowButtonStyle()).padding(.horizontal, 18)
+                    .accessibilityIdentifier("trip-journal")
             }
         }
         .coordinateSpace(.named("trip"))
@@ -162,11 +160,11 @@ struct TripScreen: View {
         HStack {
             BackButton()
             Spacer()
+            Button { model.go(.share(tripID)) } label: { RoundIcon(symbol: "square.and.arrow.up") }
+                .buttonStyle(.plain).accessibilityLabel("Share trip").accessibilityIdentifier("share-trip")
             MoreMenu(isRound: true) {
                 Button("Edit trip", systemImage: "pencil") { edits = true }
-                Button("Trip journal", systemImage: "book") { model.go(.journal(tripID)) }
                 if !detail.route.isEmpty { Button("Play the route", systemImage: "play") { model.go(.replay(.trip(tripID))) } }
-                Button("Share trip", systemImage: "square.and.arrow.up") { model.go(.share(tripID)) }
             }
         }
         .padding(.horizontal, 13)
@@ -224,7 +222,7 @@ struct TripScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .layoutPriority(1)
-            Text(leg.journey.leftOut ? "Left out" : model.text.short(leg.journey.distance.total)).mbType(.label, maxLines: 1)
+            Text(leg.journey.leftOut ? "Not counted" : model.text.short(leg.journey.distance.total)).mbType(.label, maxLines: 1)
                 .foregroundStyle(leg.journey.needsCheck || leg.journey.leftOut ? MB.Colors.textSecondary : MB.Colors.textPrimary)
                 .fixedSize()
                 .padding(.leading, MB.Spacing.tight)

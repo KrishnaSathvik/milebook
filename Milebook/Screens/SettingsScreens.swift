@@ -43,7 +43,7 @@ struct SettingsScreen: View {
 
             GroupTitle(text: "Notifications")
             Hairline()
-            SwitchRow(title: "Finished journeys", detail: "When a recorded journey is saved", isOn: asking($settings.tellsJourneys))
+            SwitchRow(title: "Finished routes", detail: "When a route has been recorded", isOn: asking($settings.tellsJourneys))
             Hairline()
             SwitchRow(title: "Memories", detail: "What you did on this day in other years", isOn: asking($settings.tellsMemories))
             Hairline()
@@ -151,7 +151,7 @@ struct PrivacyScreen: View {
         @Bindable var settings = model.settings
         TitledPage(title: "Privacy", detail: "Your travels, photos and journal are kept on this iPhone. There is no account, and nobody at Milebook can see them.") {
             Hairline()
-            SwitchRow(title: "Load maps", detail: "Maps come from the internet. The companies that send them can tell which areas you look at. When you add a journey, Apple gets its two ends to find the road.", isOn: $settings.loadsMaps).padding(.vertical, 8)
+            SwitchRow(title: "Load maps", detail: "Maps come from the internet. The companies that send them can tell which areas you look at. When you add a route, Apple gets its two ends to find the road.", isOn: $settings.loadsMaps).padding(.vertical, 8)
             Hairline()
             SwitchRow(title: "Find addresses", detail: "When you search for a place, what you type goes to Apple. Without this, you can still find towns.", isOn: $settings.looksUpNames).padding(.vertical, 8)
             Hairline()
@@ -165,7 +165,7 @@ struct PrivacyScreen: View {
             Text("If you back up this iPhone to iCloud or a computer, your travels are in that backup too. The files you added are not, because they are large.")
                 .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
             GroupTitle(text: "Start over")
-            Text("This removes every journey, trip, photo and journal entry from Milebook. Your photo library and the files on your iPhone stay as they are.")
+            Text("This removes every route, trip, photo and journal entry from Milebook. Your photo library and the files on your iPhone stay as they are.")
                 .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
             Button { asks = true } label: { if isDeleting { ProgressView().frame(maxWidth: .infinity) } else { Text("Delete everything") } }.buttonStyle(.outline).padding(.top, MB.Spacing.margin).accessibilityIdentifier("delete-everything")
                 .disabled(isDeleting)
@@ -271,9 +271,9 @@ struct ImportsScreen: View {
             }
             Button("Keep it", role: .cancel) {}
         } message: { s in
-            Text(s.kind == .byHand || s.kind == .recordedHere ? "Its journeys and their miles are deleted. This can't be undone."
-                 : files > 1 ? "Its journeys and their miles go with it, also the days that your other files have too. To get them back, add the files again."
-                 : "Its journeys and their miles go with it. To get them back, add it again.")
+            Text(s.kind == .byHand || s.kind == .recordedHere ? "Its routes and their miles are deleted. This can't be undone."
+                 : files > 1 ? "Its routes and their miles go with it, also the days that your other files have too. To get them back, add the files again."
+                 : "Its routes and their miles go with it. To get them back, add it again.")
         }
     }
 
@@ -281,7 +281,7 @@ struct ImportsScreen: View {
 
     private func count(_ n: Int, _ s: Source, _ atlas: Atlas) -> String {
         if n == 0 { let v = atlas.visits.count { $0.sourceID == s.id }; return v == 1 ? "1 place" : "\(v.formatted()) places" }
-        return n == 1 ? "1 journey" : "\(n.formatted()) journeys"
+        return n == 1 ? "1 route" : "\(n.formatted()) routes"
     }
 
     private func symbol(_ k: Source.Kind) -> String {
@@ -312,7 +312,7 @@ struct ExportScreen: View {
     var body: some View {
         TitledPage(title: "Save a copy", detail: "Your travels belong to you. Keep a copy, move to another iPhone, or use them in other apps.") {
             GroupTitle(text: "Backup").padding(.top, -24)
-            Text("One file with all your journeys, trips, photos and journal. To get everything back, also on a new iPhone, go to Add past travels and tap Open a backup.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, 8)
+            Text("One file with all your routes, trips, photos and journal. To get everything back, also on a new iPhone, go to Add past travels and tap Open a backup.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, 8)
             Hairline()
             SwitchRow(title: "Lock it with a password", detail: hasPassword ? "Nobody can open the file without it, and nobody can reset it. Write it down." : nil, isOn: $hasPassword)
             if hasPassword {
@@ -405,7 +405,7 @@ struct NotificationsScreen: View {
     @State private var new: Set<UUID> = []
 
     var body: some View {
-        TitledPage(title: "Notifications", detail: model.notices.isEmpty ? "Nothing new. A finished journey, a first visit to a state or a trip that needs a look will show up here." : nil) {
+        TitledPage(title: "Notifications", detail: model.notices.isEmpty ? "Nothing new. A finished route, a first visit to a state or a route that needs a look will show up here." : nil) {
             ForEach(model.notices) { n in
                 Hairline()
                 if let open = target(n) {

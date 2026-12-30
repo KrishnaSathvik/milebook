@@ -6,6 +6,7 @@ import Observation
 @Observable final class AppSettings: @unchecked Sendable {
     static let shared = AppSettings()
 
+    enum FirstChoice: String { case track, add }
     enum UnitChoice: String, CaseIterable { case automatic, miles, kilometers }
 
     @ObservationIgnored private let saved: UserDefaults
@@ -32,6 +33,9 @@ import Observation
     /// They closed the offer to use their photos. It stays in Settings.
     var hidesPhotoOffer: Bool { didSet { saved.set(hidesPhotoOffer, forKey: "hidesPhotoOffer") } }
 
+    /// What they chose on the first page, so that Home goes on from there.
+    var firstChoice: FirstChoice? { didSet { saved.set(firstChoice?.rawValue, forKey: "firstChoice") } }
+
     private init() {
         #if DEBUG
         isTesting = UserDefaults.standard.bool(forKey: "mbReset")
@@ -57,6 +61,7 @@ import Observation
         wasOfferedTracking = saved.bool(forKey: "wasOfferedTracking")
         usesPhotos = saved.bool(forKey: "usesPhotos")
         hidesPhotoOffer = saved.bool(forKey: "hidesPhotoOffer")
+        firstChoice = FirstChoice(rawValue: saved.string(forKey: "firstChoice") ?? "")
     }
 
     /// What was saved, once more: right after the iPhone starts and before it is unlocked, nothing can be read.
@@ -66,12 +71,13 @@ import Observation
         (tellsMemories, tellsRecap, tellsJourneys) = (saved.bool(forKey: "tellsMemories"), saved.bool(forKey: "tellsRecap"), saved.bool(forKey: "tellsJourneys"))
         (tracks, hasStarted, wasOfferedTracking) = (saved.bool(forKey: "tracks"), saved.bool(forKey: "hasStarted"), saved.bool(forKey: "wasOfferedTracking"))
         (usesPhotos, hidesPhotoOffer) = (saved.bool(forKey: "usesPhotos"), saved.bool(forKey: "hidesPhotoOffer"))
+        firstChoice = FirstChoice(rawValue: saved.string(forKey: "firstChoice") ?? "")
     }
 
     func forgetEverything() {
         (units, loadsMaps, looksUpNames, isLocked) = (.automatic, true, true, false)
         (tellsMemories, tellsRecap, tellsJourneys, tracks) = (false, true, false, false)
-        (hasStarted, wasOfferedTracking, usesPhotos, hidesPhotoOffer) = (false, false, false, false)
+        (hasStarted, wasOfferedTracking, usesPhotos, hidesPhotoOffer, firstChoice) = (false, false, false, false, nil)
     }
 }
 

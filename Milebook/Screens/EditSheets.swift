@@ -66,7 +66,7 @@ struct AddJourneySheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetTop(title: "Add journey")
+            SheetTop(title: "Add route")
             ScrollView {
                 VStack(spacing: 0) {
                     map
@@ -83,7 +83,7 @@ struct AddJourneySheet: View {
                     .padding(.bottom, MB.Spacing.margin)
                 }
             }
-            Button("Add journey") { save() }.buttonStyle(.main).disabled(from == nil || to == nil || likely == nil)
+            Button("Add route") { save() }.buttonStyle(.main).disabled(from == nil || to == nil || likely == nil)
                 .padding(.horizontal, MB.Spacing.margin).padding(.top, MB.Spacing.row).padding(.bottom, 22)
                 .accessibilityIdentifier("save-journey")
         }
@@ -456,7 +456,7 @@ struct EditJourneySheet: View {
     var body: some View {
         let endZone = journey.endTimeZone ?? journey.timeZone
         VStack(spacing: 0) {
-            SheetTop(title: "Edit journey")
+            SheetTop(title: "Edit route")
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ModeTiles(mode: $mode).padding(.horizontal, -2).padding(.vertical, MB.Spacing.tight)
@@ -479,7 +479,7 @@ struct EditJourneySheet: View {
                     .buttonStyle(.plain)
                     Hairline()
                     if !model.route(journey.id).isEmpty && journey.distance.total > 1500 && !journey.needsCheck {
-                        Button { splits = true } label: { LinkRow(title: "Split journey", value: "Cut it in two") }.buttonStyle(RowButtonStyle()).accessibilityIdentifier("split-journey")
+                        Button { splits = true } label: { LinkRow(title: "Split route", value: "Cut it in two") }.buttonStyle(RowButtonStyle()).accessibilityIdentifier("split-journey")
                         Hairline()
                     }
                 }
@@ -509,7 +509,7 @@ struct EditJourneySheet: View {
                 let named = p
                 model.perform { try $0.save(places: [named]) }
             }
-        } message: { Text("It gets this name in every journey.") }
+        } message: { Text("It gets this name in every route.") }
     }
 
     private func place(_ name: String, _ p: Place?, _ side: Side) -> some View {
@@ -584,12 +584,12 @@ struct SplitSheet: View {
         let halves = journey.split(at: share, place: here, route: route)
         let from = model.atlas.place(journey.fromPlaceID), to = model.atlas.place(journey.toPlaceID)
         VStack(spacing: 0) {
-            SheetTop(title: "Split journey")
+            SheetTop(title: "Split route")
             ScrollView {
                 VStack(spacing: 0) {
                     RouteMap(lines: route.lines(), stops: [from.map { MapStop(name: placeName($0), coordinate: $0.coordinate) }, to.map { MapStop(name: placeName($0), coordinate: $0.coordinate) },
                                                            spot.map { MapStop(name: here.name, coordinate: $0) }].compactMap { $0 },
-                             base: mapBase(route), lineWidth: MB.RouteWidth.journey, extras: .signs, progress: share, current: spot, summary: "The journey, cut at \(here.name).")
+                             base: mapBase(route), lineWidth: MB.RouteWidth.journey, extras: .signs, progress: share, current: spot, summary: "The route, cut at \(here.name).")
                         .frame(height: 226)
                         .overlay(alignment: .bottom) { MapNote() }
                     VStack(spacing: 0) {
@@ -712,16 +712,16 @@ struct EditTripSheet: View {
                     ValueRow(name: "Ends") { DateValue(date: $end, part: .date, zone: "GMT") }
                     Hairline()
                     if end < start { Text("The last day is before the first day.").mbType(.caption).foregroundStyle(MB.Colors.textPrimary).padding(.top, 6) }
-                    else if hasOtherDays { Text("Journeys on these days belong to the trip. The others stay in your travels, outside of it.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.vertical, 6) }
+                    else if hasOtherDays { Text("Routes on these days belong to the trip. The others stay in your travels, outside of it.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.vertical, 6) }
                     HStack(alignment: .firstTextBaseline) {
-                        Text(order.count == 1 ? "1 journey" : "\(order.count) journeys").mbType(.sectionTitle).foregroundStyle(MB.Colors.textPrimary)
+                        Text(order.count == 1 ? "1 route" : "\(order.count) routes").mbType(.sectionTitle).foregroundStyle(MB.Colors.textPrimary)
                         Spacer()
-                        Button("Add journey") { adds = true }.buttonStyle(.link)
+                        Button("Add route") { adds = true }.buttonStyle(.link)
                     }
                     .padding(.top, 5)
                     Hairline()
                     ForEach(order) { j in row(j) }
-                    Button("Remove this trip, keep its journeys") { asks = true }.buttonStyle(.link).padding(.top, MB.Spacing.row)
+                    Button("Remove this trip, keep its routes") { asks = true }.buttonStyle(.link).padding(.top, MB.Spacing.row)
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, MB.Spacing.margin)
@@ -737,7 +737,7 @@ struct EditTripSheet: View {
         .confirmationDialog("Remove this trip?", isPresented: $asks, titleVisibility: .visible) {
             Button("Remove the trip", role: .destructive) { remove() }
             Button("Keep it", role: .cancel) {}
-        } message: { Text("The journeys and their miles stay. They are just no longer grouped as a trip.") }
+        } message: { Text("The routes and their miles stay. They are just no longer one trip.") }
     }
 
     @ViewBuilder private var map: some View {

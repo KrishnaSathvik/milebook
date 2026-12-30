@@ -5,7 +5,7 @@ extension CheckReason {
     var title: String {
         switch self {
         case .missingRoute: "Missing route"
-        case .duplicate: "Same journey twice?"
+        case .duplicate: "Saved twice?"
         case .distance: "Check distance"
         }
     }
@@ -50,12 +50,12 @@ struct ReviewScreen: View {
                     if missing.count > 3 || doubles.count > 3 {
                         MoreMenu {
                             if !missing.isEmpty { Button("Count all missing routes", systemImage: "checkmark.circle") { asksEstimates = true } }
-                            if !doubles.isEmpty { Button("Leave out every second copy", systemImage: "minus.circle") { asksDoubles = true } }
+                            if !doubles.isEmpty { Button("Count every copy only once", systemImage: "minus.circle") { asksDoubles = true } }
                         }
                     }
                 }
                 .padding(.horizontal, -5).padding(.top, 3)
-                PageTitle(title: "Review journeys").padding(.top, 1).padding(.bottom, 9)
+                PageTitle(title: "Routes to check").padding(.top, 1).padding(.bottom, 9)
                 filters.padding(.horizontal, -2).padding(.bottom, 18)
                 if shown.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -73,7 +73,7 @@ struct ReviewScreen: View {
                 }
                 if list == .uncertain && !shown.isEmpty {
                     Hairline().padding(.top, 36)
-                    Text("None of these count until you check them.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 18)
+                    Text("Their miles are not counted until you check them.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 18)
                 }
             }
             .padding(.horizontal, 18)
@@ -87,25 +87,25 @@ struct ReviewScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Milebook estimates their miles from where you were before and after.") }
-        .confirmationDialog("Leave out \(doubles.count) second copies?", isPresented: $asksDoubles, titleVisibility: .visible) {
-            Button("Leave them out") { model.leaveOut(doubles) }
+        .confirmationDialog("Count \(doubles.count) routes only once?", isPresented: $asksDoubles, titleVisibility: .visible) {
+            Button("Count them once") { model.leaveOut(doubles) }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("One of each stays in your miles. The others wait under Left out, in case you want them back.") }
+        } message: { Text("They were saved twice. The second copies wait under Not counted, in case you want them back.") }
     }
 
     private var emptyTitle: String {
         switch list {
         case .uncertain: "Everything is checked"
-        case .leftOut: "Nothing is left out"
+        case .leftOut: "All your routes are counted"
         default: "Nothing here"
         }
     }
 
     private var emptyText: String {
         switch list {
-        case .uncertain: "When a new journey has a gap or an odd distance, it waits here and stays out of your miles."
-        case .leftOut: "Journeys you leave out of your miles are kept here, so you can bring them back."
-        default: "Journeys that needed a look are listed here."
+        case .uncertain: "When a new route has a gap or an odd distance, it waits here and is not in your miles yet."
+        case .leftOut: "Routes you choose not to count are kept here, so you can bring them back."
+        default: "Routes that needed a look are listed here."
         }
     }
 
@@ -139,7 +139,7 @@ struct ReviewScreen: View {
         case .all: "All"
         case .uncertain: "To check"
         case .confirmed: "Checked"
-        case .leftOut: "Left out"
+        case .leftOut: "Not counted"
         }
     }
 }
@@ -208,7 +208,7 @@ struct CheckScreen: View {
                         Text(isMine(j) ? model.atlas.title(j) : reason.title).mbType(.coverTitle).foregroundStyle(MB.Colors.textPrimary)
                             .accessibilityAddTraits(.isHeader)
                             .padding(.top, 14)
-                        Text(isMine(j) ? "You left this journey out of your totals. You can count it again." : explanation(j, reason)).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 3).padding(.bottom, 19)
+                        Text(isMine(j) ? "You chose not to count this route. You can count it again." : explanation(j, reason)).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 3).padding(.bottom, 19)
                         Hairline()
                         numbers(j, reason)
                         Hairline()
@@ -234,7 +234,7 @@ struct CheckScreen: View {
                 }
             } message: { Text("Milebook marks it as estimated.") }
         } else {
-            TitledPage(title: "This journey is gone", detail: "It was removed from your travels.") { EmptyView() }
+            TitledPage(title: "This route is gone", detail: "It was removed from your travels.") { EmptyView() }
         }
     }
 
@@ -258,7 +258,7 @@ struct CheckScreen: View {
         if let detail = j.checkDetail, reason != .missingRoute { return detail }
         switch reason {
         case .missingRoute: return "You were at one place and later at the other, and nothing was recorded in between."
-        case .duplicate: return "This journey was saved twice. Counting both would double its miles."
+        case .duplicate: return "This route was saved twice. Counting both would double its miles."
         case .distance: return "The saved distance doesn't match the route on the map."
         }
     }
@@ -322,9 +322,9 @@ struct CheckScreen: View {
                 .buttonStyle(.main).accessibilityIdentifier("use-distance")
             Button("Enter distance") { typed = ""; types = true }.buttonStyle(.outline).accessibilityIdentifier("enter-distance")
             if j.leftOut && !isMine(j) {
-                Text("This journey is left out of your totals.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 6)
+                Text("This route is not in your miles.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 6)
             } else if !j.leftOut {
-                Button("Leave out of totals") { model.leaveOut([j]); dismiss() }.buttonStyle(.outline).accessibilityIdentifier("leave-out")
+                Button("Don't count this route") { model.leaveOut([j]); dismiss() }.buttonStyle(.outline).accessibilityIdentifier("leave-out")
             }
         }
     }

@@ -15,10 +15,10 @@ struct TrackingScreen: View {
         let tracker = model.tracker, isOn = tracker.isOn
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if model.hasStarted { BackButton().padding(.leading, -5).padding(.top, 3).padding(.bottom, 8) }
-                picture.padding(.horizontal, -2).padding(.top, model.hasStarted ? 0 : 7)
+                BackButton().padding(.leading, -5).padding(.top, 3).padding(.bottom, 8)
+                picture.padding(.horizontal, -2)
                 Text("Automatic tracking").mbType(.coverTitle).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(MB.Colors.textPrimary).padding(.top, 14).accessibilityAddTraits(.isHeader)
-                Text("Milebook notices when you set off and records the journey, even with no signal.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 1).padding(.bottom, 15)
+                Text("Milebook notices when you set off and saves your route by itself, even with no signal.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.top, 1).padding(.bottom, 15)
                 Hairline()
                 if isOn && (tracker.permission == .denied || tracker.isRough || tracker.permission == .whileOpen) { problem; Hairline() }
                 Button { explains = .location } label: { IconRow(symbol: "pin", title: "Location", detail: "Always, so nothing is missed") }.buttonStyle(RowButtonStyle()).accessibilityIdentifier("why-location")
@@ -88,7 +88,7 @@ struct TrackingScreen: View {
         let text: (String, String) = tracker.permission == .denied
             ? ("Location is off for Milebook", "Tracking can't work without it. Choose Location, then Always, in Settings.")
             : tracker.isRough ? ("Only your rough area is shared", "Turn on Precise Location in Settings, so routes can be recorded.")
-            : ("Only while Milebook is open", "Choose Always in Settings, so journeys are noticed by themselves.")
+            : ("Only while Milebook is open", "Choose Always in Settings, so routes are noticed by themselves.")
         VStack(alignment: .leading, spacing: 3) {
             Text(text.0).mbType(.rowTitle).foregroundStyle(MB.Colors.textPrimary)
             Text(text.1).mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
@@ -106,9 +106,9 @@ struct TrackingScreen: View {
                 ForEach(isPlace
                     ? ["Your iPhone asks twice. First choose Allow While Using App, then Change to Always Allow. With Always, Milebook wakes up when you leave a place, even when it is closed.",
                        "Milebook only follows you closely while you are moving. The rest of the time it sleeps, to save battery.",
-                       "You can pause, correct or delete any journey, and turn tracking off at any time."]
+                       "You can pause, correct or delete any route, and turn tracking off at any time."]
                     : ["The motion sensor can tell walking, running, cycling and driving apart. Speed alone often can't.",
-                       "Without it Milebook still records every journey, but has to guess more often how you traveled. You can correct it with one tap."], id: \.self) {
+                       "Without it Milebook still records every route, but has to guess more often how you traveled. You can correct it with one tap."], id: \.self) {
                     Text($0).mbType(.body).foregroundStyle(MB.Colors.textPrimary)
                 }
             }
@@ -145,8 +145,8 @@ struct RecordingScreen: View {
         .onAppear { t.look() }
         .onChange(of: t.savedJourney) { _, id in if let id { model.replace(with: .journey(id)) } }
         .sheet(isPresented: $changes) { modes }
-        .confirmationDialog("End this journey?", isPresented: $asksEnd, titleVisibility: .visible) {
-            Button("End and save") { t.end() }
+        .confirmationDialog("Stop recording?", isPresented: $asksEnd, titleVisibility: .visible) {
+            Button("Stop and save") { t.end() }
             Button("Delete it", role: .destructive) { t.discard(); dismiss() }
             Button("Keep recording", role: .cancel) {}
         }
@@ -162,7 +162,7 @@ struct RecordingScreen: View {
             } else {
                 RouteMap(lines: points.count > 1 ? [MapLine(kind: .recorded, points: points)] : [], stops: points.first.map { [MapStop(name: "", coordinate: $0)] } ?? [], base: .streets,
                          lineWidth: MB.RouteWidth.live, isInteractive: true, covered: UIEdgeInsets(top: 100, left: 0, bottom: 30, right: 0), sides: 40, current: here, pulses: !t.isPaused, follows: !AppSettings.shared.isTesting, centerCount: centers,
-                         summary: t.isRecording ? "The journey so far on a street map." : "Where you are.")
+                         summary: t.isRecording ? "The route so far on a street map." : "Where you are.")
             }
         }
         .ignoresSafeArea(edges: .top)
@@ -231,7 +231,7 @@ struct RecordingScreen: View {
                 } else {
                     Button { t.pause() } label: { Label("Pause", systemImage: "pause.fill") }.buttonStyle(.main).accessibilityIdentifier("pause")
                 }
-                Button("End journey") { asksEnd = true }.buttonStyle(.outline).accessibilityIdentifier("end-journey")
+                Button("Stop recording") { asksEnd = true }.buttonStyle(.outline).accessibilityIdentifier("end-journey")
             }
             .padding(.horizontal, -2)
         }
@@ -241,7 +241,7 @@ struct RecordingScreen: View {
         let t = model.tracker
         VStack(alignment: .leading, spacing: 0) {
             if t.permission == .denied {
-                PageTitle(title: "Location is off", detail: "Milebook can't record a journey without it. Turn it on in Settings.")
+                PageTitle(title: "Location is off", detail: "Milebook can't record a route without it. Turn it on in Settings.")
                 Button("Open Settings") { openSettings() }.buttonStyle(.main).padding(.top, MB.Spacing.section)
             } else if t.isRough {
                 PageTitle(title: "Only your rough area is shared", detail: "Turn on Precise Location in Settings, so routes can be recorded.")
@@ -251,9 +251,9 @@ struct RecordingScreen: View {
                 PageTitle(title: "Finding where you are", detail: "Recording starts as soon as your iPhone knows where you are. It is quicker outside.")
                 Button("Cancel") { t.discard() }.buttonStyle(.outline).padding(.top, MB.Spacing.section)
             } else {
-                PageTitle(title: "Record a journey", detail: advice)
-                Button("Start journey") { t.start() }.buttonStyle(.main).padding(.top, MB.Spacing.section).accessibilityIdentifier("start-journey")
-                if !t.isOn { Button("Record journeys automatically") { model.go(.tracking) }.buttonStyle(.outline).padding(.top, MB.Spacing.row) }
+                PageTitle(title: "Record a route", detail: advice)
+                Button("Start recording") { t.start() }.buttonStyle(.main).padding(.top, MB.Spacing.section).accessibilityIdentifier("start-journey")
+                if !t.isOn { Button("Track automatically instead") { model.go(.tracking) }.buttonStyle(.outline).padding(.top, MB.Spacing.row) }
             }
         }
     }
@@ -262,7 +262,7 @@ struct RecordingScreen: View {
         let t = model.tracker
         if t.wasTooShort { return "That was too short to save. Start again when you set off." }
         if t.isOn { return "Automatic tracking is on, so you don't have to. Start by hand when you want to be sure." }
-        let start = "Press start when you set off, and end when you arrive."
+        let start = "Start when you set off, and stop when you arrive."
         return knowsPlace ? start : start + " The map shows where you are once you start."
     }
 

@@ -19,7 +19,7 @@ struct PassportScreen: View {
                     }
                 }
                 .padding(.horizontal, -5).padding(.top, 3)
-                PageTitle(title: "Passport").padding(.bottom, 10)
+                PageTitle(title: "Places", detail: "Where you have stopped, with a stamp for each US national park.").padding(.bottom, 10)
                 if parks.isEmpty {
                     HStack(spacing: 20) {
                         EmptyStamp().frame(width: 112)

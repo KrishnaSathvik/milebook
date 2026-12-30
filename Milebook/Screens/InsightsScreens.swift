@@ -15,7 +15,7 @@ struct InsightsScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
-                        Text("Insights").mbType(.sectionTitle).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader)
+                        Text("Stats").mbType(.sectionTitle).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader)
                         Spacer()
                         NavigationLink(value: Page.settings) { PlainIcon(symbol: "gearshape") }.buttonStyle(.plain).accessibilityLabel("Settings").accessibilityIdentifier("settings")
                     }
@@ -35,8 +35,8 @@ struct InsightsScreen: View {
                     modes(year, sum.total)
                     VStack(spacing: 0) {
                         Hairline()
-                        row("Passport", passport, .passport)
-                        row("Activity", travelDays(year) == 1 ? "1 day with travel" : "\(travelDays(year).formatted()) days with travel", .activity(year))
+                        row("Places", passport, .passport)
+                        row("Travel days", "\(travelDays(year).formatted()) in \(String(year))", .activity(year))
                         row("All time", model.text.text(atlas.totals.lifetime.total), .allTime)
                         row("Milestones", "\(atlas.milestones(model.text).count { $0.reached != nil }) reached", .milestones)
                         // The one at the top is for the year that ends, so the others are here.
@@ -58,7 +58,7 @@ struct InsightsScreen: View {
                     NavigationLink(value: Page.settings) { PlainIcon(symbol: "gearshape") }.buttonStyle(.plain).accessibilityLabel("Settings").accessibilityIdentifier("settings")
                 }
                 .padding(.horizontal, 8)
-                NothingYet(title: "Insights", explanation: "Your miles by year, month and way of traveling will show here.")
+                NothingYet(title: "Stats", explanation: "Your miles by year, month and way of traveling will show here.")
             }
         }
     }
@@ -264,7 +264,7 @@ struct ActivityScreen: View {
                 }
                 .padding(.horizontal, -5).padding(.top, 3)
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text("Activity").mbType(.screenTitle, maxLines: 1).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader)
+                    Text("Travel days").mbType(.screenTitle, maxLines: 1).minimumScaleFactor(0.6).foregroundStyle(MB.Colors.textPrimary).accessibilityAddTraits(.isHeader)
                     Spacer()
                     step(-1, "chevron.left", "Year before", years)
                     Text(String(year)).mbType(.tripName).foregroundStyle(MB.Colors.textPrimary)
@@ -314,7 +314,7 @@ struct ActivityScreen: View {
                 MB.Colors.divider.frame(width: MB.Size.hairline, height: 62).padding(.horizontal, 17)
                 VStack(alignment: .leading, spacing: 13) {
                     if let main {
-                        Label { Text(journeys.count > 1 && main.name == nil && main.fromPlaceID == nil ? "\(journeys.count) journeys" : model.atlas.title(main)).lineLimit(2) } icon: { PinIcon().frame(width: 24, height: 20) }
+                        Label { Text(journeys.count > 1 && main.name == nil && main.fromPlaceID == nil ? "\(journeys.count) routes" : model.atlas.title(main)).lineLimit(2) } icon: { PinIcon().frame(width: 24, height: 20) }
                         Label { Text(travelTime(journeys)) } icon: { ModeIcon(mode: main.mode) }
                     } else { Text("No travel on this day") }
                 }

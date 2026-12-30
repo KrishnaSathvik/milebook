@@ -1,6 +1,13 @@
 import CoreLocation
 import XCTest
 
+/// Keeps a picture of what is on the screen now. mac.yml prints them.
+private func keep(_ name: String) {
+    let folder = URL(filePath: "/tmp/milebook-test/walk")
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appending(path: "\(name).png"))
+}
+
 /// Walks the app the way someone does who has just installed it and knows nothing about it.
 final class FirstLaunchTests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
@@ -40,10 +47,16 @@ final class FirstLaunchTests: XCTestCase {
 
     func testFromWelcomeToTheExampleAndBackToEmpty() {
         let app = launch()
+        see(app, "See everywhere you've been, and how many miles you've traveled.")
         find(app, "get-started").tap()
-        find(app, "start-fresh").tap()
-        // Tracking is offered once, and can be put off.
-        find(app, "maybe-later").tap()
+        see(app, "How do you want to start?")
+        find(app, "choose-example").tap()
+        see(app, "This is an example, not your travels.")
+        // Enough looked around: the first question comes back.
+        find(app, "remove-example").tap()
+        answer(app, "Start my own", not: "remove-example")
+        see(app, "How do you want to start?", wait: 20)
+        reach(app, "skip").tap()
         see(app, "No travels yet")
 
         // Every tab says what it is for and offers the same next step.
@@ -54,10 +67,95 @@ final class FirstLaunchTests: XCTestCase {
         find(app, "tab-home").tap()
         reach(app, "see-example").tap()
         see(app, "This is an example, not your travels.")
+    }
 
-        find(app, "remove-example").tap()
-        answer(app, "Remove the example", not: "remove-example")
-        see(app, "No travels yet")
+    /// Each answer to the first question explains itself, and can be taken back.
+    func testEveryFirstChoiceHasAWayBack() {
+        let app = launch()
+        find(app, "get-started").tap()
+        for (choice, title) in [("choose-track", "Automatic tracking"), ("choose-add", "Google Maps Timeline")] {
+            find(app, choice).tap()
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.waitForExistence(timeout: 10), title)
+            find(app, "back").tap()
+        }
+        find(app, "choose-track")
+        find(app, "back").tap()
+        find(app, "get-started").tap()
+        // Tracking first, but not yet: Home goes on from that choice, with one main button for it.
+        find(app, "choose-track").tap()
+        find(app, "maybe-later").tap()
+        see(app, "Turn on tracking, and your drives, walks and flights show up here by themselves.")
+        find(app, "turn-on").tap()
+        see(app, "Automatic tracking")
+        find(app, "back").tap()
+        for id in ["bring-history", "home-record"] {
+            reach(app, id).tap()
+            find(app, "back").tap()
+        }
+        find(app, "home-settings").tap()
+        see(app, "Settings")
+    }
+
+    /// The first route of somebody who starts with old travels and types one in.
+    func testAddingTheFirstRouteByHand() {
+        let app = launch(["-mbOffline", "YES"])
+        find(app, "get-started").tap()
+        find(app, "choose-add").tap()
+        find(app, "bring-hand").tap()
+        for (side, town) in [("choose-from", "Portland"), ("choose-to", "Seattle")] { choose(app, side, town) }
+        find(app, "save-journey").tap()
+        // Then tracking is offered, once.
+        find(app, "maybe-later", wait: 20).tap()
+        find(app, "count-Cities", wait: 20)
+        XCTAssertFalse(app.staticTexts["No travels yet"].exists)
+        find(app, "home-trips").tap()
+        find(app, "back").tap()
+    }
+
+    /// The + on Home, and the button that shares a trip.
+    func testThePlusOnHomeAndSharing() {
+        let app = launch(["-mbStarted", "YES", "-mbExample", "YES", "-mbHideExampleNote", "YES"])
+        for (item, page) in [("Record a route", "start-journey"), ("Add a route", "save-journey"), ("Add past travels", "bring-google"), ("Write something down", "save-entry")] {
+            find(app, "home-plus").tap()
+            let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", item)).firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 10), app.debugDescription)
+            button.tap()
+            find(app, page)
+            let close = app.descendants(matching: .any)["close"].firstMatch
+            if close.exists { close.tap() } else { find(app, "back").tap() }
+        }
+        for look in [XCUIDevice.Appearance.dark, .light] {
+            XCUIDevice.shared.appearance = look
+            sleep(2)
+            find(app, "home-plus").tap()
+            sleep(2)
+            keep("plus-\(look == .dark ? "dark" : "light")")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
+            sleep(1)
+        }
+        find(app, "recent-trip").tap()
+        find(app, "share-trip").tap()
+        find(app, "share-button")
+        find(app, "back").tap()
+        reach(app, "trip-journal")
+    }
+
+    /// Picks a town in the page for places.
+    private func choose(_ app: XCUIApplication, _ side: String, _ town: String) {
+        find(app, side).tap()
+        let field = find(app, "search-field"), found = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@", "pick-\(town)")).firstMatch
+        // A new iPhone first explains how to slide over the keys.
+        if app.buttons["Continue"].waitForExistence(timeout: 3) { app.buttons["Continue"].tap() }
+        field.typeText(town)
+        // A busy Mac can lose the first letters. Then type once more.
+        if !found.waitForExistence(timeout: 8) {
+            print("Typed: \(field.value ?? "")")
+            app.buttons["Clear"].firstMatch.tap()
+            field.tap()
+            field.typeText(town)
+        }
+        XCTAssertTrue(found.waitForExistence(timeout: 8), "\(field.value ?? "")")
+        found.tap()
     }
 
     func testEveryTapOnHomeAndTripLeadsSomewhereAndBack() {
@@ -92,7 +190,7 @@ final class FirstLaunchTests: XCTestCase {
             if app.descendants(matching: .any)["bell"].firstMatch.waitForExistence(timeout: 8) { break }
         }
         find(app, "bell")
-        for id in ["home-review", "home-trips", "home-memories"] {
+        for id in ["home-trips", "home-memories", "home-review"] {
             reach(app, id).tap()
             find(app, "back").tap()
         }
@@ -100,22 +198,7 @@ final class FirstLaunchTests: XCTestCase {
 
     func testAddingAJourneyByHandAndTakingItAway() {
         let app = launch(["-mbStarted", "YES", "-mbExample", "YES", "-mbSheet", "journey", "-mbOffline", "YES"])
-        for (side, town) in [("choose-from", "Portland"), ("choose-to", "Seattle")] {
-            find(app, side).tap()
-            let field = find(app, "search-field"), found = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@", "pick-\(town)")).firstMatch
-            // A new iPhone first explains how to slide over the keys.
-            if app.buttons["Continue"].waitForExistence(timeout: 3) { app.buttons["Continue"].tap() }
-            field.typeText(town)
-            // A busy Mac can lose the first letters. Then type once more.
-            if !found.waitForExistence(timeout: 8) {
-                print("Typed: \(field.value ?? "")")
-                app.buttons["Clear"].firstMatch.tap()
-                field.tap()
-                field.typeText(town)
-            }
-            XCTAssertTrue(found.waitForExistence(timeout: 8), "\(field.value ?? "")")
-            found.tap()
-        }
+        for (side, town) in [("choose-from", "Portland"), ("choose-to", "Seattle")] { choose(app, side, town) }
         let save = find(app, "save-journey")
         XCTAssertTrue(save.isEnabled)
         save.tap()
@@ -123,9 +206,9 @@ final class FirstLaunchTests: XCTestCase {
         see(app, "Portland to Seattle")
         app.staticTexts["Portland to Seattle"].firstMatch.tap()
         find(app, "more").tap()
-        app.buttons["Delete journey"].firstMatch.tap()
+        app.buttons["Delete route"].firstMatch.tap()
         sleep(1)
-        app.buttons["Delete journey"].firstMatch.tap()
+        app.buttons["Delete route"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Portland to Seattle"].waitForNonExistence(timeout: 5))
     }
 
@@ -355,12 +438,12 @@ final class EveryPageTests: XCTestCase {
     func testEveryRowInInsightsAndSettings() {
         let app = launch(["-mbMine", "YES"])
         find(app, "tab-insights").tap()
-        for (id, title) in [("insights-Passport", "Passport"), ("insights-Activity", "Activity"), ("insights-All time", "By year"), ("insights-Milestones", "Milestones")] {
+        for (id, title) in [("insights-Places", "Where you have stopped"), ("insights-Travel days", "Travel days"), ("insights-All time", "By year"), ("insights-Milestones", "Milestones")] {
             reach(app, id).tap()
             see(app, title)
             find(app, "back").tap()
         }
-        reach(app, "insights-Passport").tap()
+        reach(app, "insights-Places").tap()
         for title in ["Countries", "US states", "Cities", "National parks", "Airports"] {
             reach(app, "passport-\(title)").tap()
             find(app, "back").tap()
@@ -369,7 +452,7 @@ final class EveryPageTests: XCTestCase {
         find(app, "back").tap()
         for _ in 0..<3 { app.swipeDown() }
         find(app, "settings").tap()
-        for (row, title) in [("Automatic tracking", "Milebook notices when you set off"), ("Private places", "Shared pictures leave out"), ("What leaves this iPhone", "Load maps"), ("Add past travels", "Start with the travels"),
+        for (row, title) in [("Automatic tracking", "Milebook notices when you set off"), ("Private places", "Shared pictures leave out"), ("What leaves this iPhone", "Load maps"), ("Add past travels", "Choose where they are"),
                              ("Added travels", "Google Maps Timeline"), ("Save a copy", "Make a backup"), ("Credits", "Mountains and sea floor")] {
             reach(app, "settings-\(row)").tap()
             see(app, title)
@@ -393,13 +476,13 @@ final class EveryPageTests: XCTestCase {
         find(app, "tab-insights").tap()
         see(app, "15,416 mi")
         XCTAssertTrue(reach(app, "insights-All time").label.contains("148,206 mi"))
-        let travelDays = reach(app, "insights-Activity").label
-        XCTAssertTrue(travelDays.contains("291 days"), travelDays)
+        let travelDays = reach(app, "insights-Travel days").label
+        XCTAssertTrue(travelDays.contains("291 in 2026"), travelDays)
         reach(app, "insights-All time").tap()
         see(app, "148,206 mi")
         see(app, "2026, 15416 miles")
         find(app, "back").tap()
-        reach(app, "insights-Activity").tap()
+        reach(app, "insights-Travel days").tap()
         // August 8 is chosen, in the middle of the latest trip.
         let day = find(app, "activity-day").label
         XCTAssertTrue(day.contains("96 mi"), day)
@@ -432,7 +515,7 @@ final class EveryPageTests: XCTestCase {
         app.launchArguments = ["-mbReset", "YES"]
         app.launch()
         find(app, "get-started").tap()
-        find(app, "start-fresh").tap()
+        find(app, "choose-track").tap()
         find(app, "why-location").tap()
         find(app, "close").tap()
         find(app, "why-motion").tap()
@@ -456,7 +539,7 @@ final class EveryPageTests: XCTestCase {
     func testSayingYesToLocation() {
         let app = upToTracking()
         answerLocation(["Allow While Using", "Change to Always"])
-        see(app, "Your next journey shows up here by itself.", wait: 20)
+        see(app, "Your next drive, walk or flight shows up here by itself.", wait: 20)
         XCTAssertFalse(any(app, "turn-on").exists)
     }
 
@@ -519,8 +602,8 @@ final class EveryPageTests: XCTestCase {
         let title = "Aspen to Vail"
         see(app, title)
         find(app, "more").tap()
-        app.buttons["Leave out of totals"].firstMatch.tap()
-        see(app, "Left out of totals")
+        app.buttons["Don't count this route"].firstMatch.tap()
+        see(app, "Not counted")
         find(app, "back").tap()
         // 552.3 without the 95.6 miles of that drive.
         see(app, "457 mi recorded")
@@ -537,7 +620,7 @@ final class EveryPageTests: XCTestCase {
         let app = launch(["-mbExample", "YES", "-mbOpen", "trip"])
         find(app, "more").tap()
         app.buttons["Edit trip"].firstMatch.tap()
-        let remove = app.buttons["Remove this trip, keep its journeys"].firstMatch
+        let remove = app.buttons["Remove this trip, keep its routes"].firstMatch
         for _ in 0..<6 where !(remove.exists && remove.isHittable) { app.swipeUp(velocity: .slow) }
         remove.tap()
         answer(app, "Remove the trip")
@@ -666,8 +749,8 @@ final class ThreeButtonsTests: XCTestCase {
         find(app, "not-now").tap()
         // Back where the file was chosen, and still without travels.
         find(app, "bring-google")
-        find(app, "start-fresh").tap()
-        find(app, "maybe-later").tap()
+        find(app, "back").tap()
+        reach(app, "skip").tap()
         see(app, "No travels yet")
     }
 
@@ -699,7 +782,7 @@ final class ThreeButtonsTests: XCTestCase {
         find(app, "open-atlas", wait: 30).tap()
         // Tracking was never offered, so it is now. After that comes Home, not the page before.
         find(app, "maybe-later").tap()
-        find(app, "home-add", wait: 20)
+        find(app, "home-plus", wait: 20)
     }
 
     // MARK: Open a backup
@@ -744,6 +827,7 @@ final class ThreeButtonsTests: XCTestCase {
         sure.tap()
 
         find(app, "get-started", wait: 30).tap()
+        find(app, "choose-add").tap()
         find(app, "bring-backup").tap()
         let backup = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Milebook backup'")).firstMatch
         XCTAssertTrue(backup.waitForExistence(timeout: 30), app.debugDescription)
@@ -767,7 +851,7 @@ final class ThreeButtonsTests: XCTestCase {
         app.launch()
         reach(app, "home-record").tap()
         // No place yet: the world, and no button that would do nothing.
-        see(app, "Press start when you set off, and end when you arrive. The map shows where you are once you start.")
+        see(app, "Start when you set off, and stop when you arrive. The map shows where you are once you start.")
         XCTAssertFalse(any(app, "show-me").exists)
         find(app, "start-journey").tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -778,16 +862,21 @@ final class ThreeButtonsTests: XCTestCase {
         find(app, "recording-state", wait: 60)
         find(app, "show-me")
         for step in 1...20 { go(step); usleep(1_500_000) }
+        keep("track-recording")
         // Leaving the page doesn't end it, and Home leads back to it.
         find(app, "back").tap()
         find(app, "recording-bar")
         XCTAssertFalse(any(app, "home-record").exists)
         find(app, "recording-bar").tap()
         find(app, "end-journey").tap()
-        app.buttons["End and save"].firstMatch.tap()
+        app.buttons["Stop and save"].firstMatch.tap()
         find(app, "journey-map", wait: 60)
+        sleep(8)
+        keep("track-route")
         find(app, "back").tap()
-        find(app, "home-add", wait: 20)
+        find(app, "home-plus", wait: 20)
+        sleep(2)
+        keep("track-home")
         XCTAssertFalse(app.staticTexts["No travels yet"].exists)
         // The next time the iPhone already allows it, so the map shows the place before the start.
         app.launchArguments = ["-mbReset", "YES", "-mbStarted", "YES", "-mbOpen", "ready to record"]

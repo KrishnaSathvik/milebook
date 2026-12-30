@@ -17,7 +17,7 @@ enum Playable: Hashable { case journey(UUID), trip(UUID) }
 /// Where you can go from any tab.
 enum Page: Hashable {
     // Getting started, and bringing in more later
-    case bringHistory, importSteps, importing, atlasReady(ImportOutcome), tracking
+    case firstChoice, bringHistory, importSteps, importing, atlasReady(ImportOutcome), tracking
     // Trips and journeys
     case trips, trip(UUID, playing: Bool), journey(UUID), replay(Playable), recording, day(Day)
     // Checking
@@ -32,7 +32,7 @@ enum Page: Hashable {
     /// Screens that need the whole height, or that are a step of their own, have no tab bar.
     var hidesTabs: Bool {
         switch self {
-        case .bringHistory, .importSteps, .importing, .atlasReady, .tracking, .recording, .review, .check, .memories, .journal, .entry, .share: true
+        case .firstChoice, .bringHistory, .importSteps, .importing, .atlasReady, .tracking, .recording, .review, .check, .memories, .journal, .entry, .share: true
         default: false
         }
     }
@@ -44,6 +44,7 @@ struct PageView: View {
     var body: some View {
         Group {
             switch page {
+            case .firstChoice: FirstChoiceScreen()
             case .bringHistory: BringHistoryScreen()
             case .importSteps: ImportStepsScreen()
             case .importing: ImportingScreen()

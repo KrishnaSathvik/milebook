@@ -15,7 +15,7 @@ struct RootView: View {
                 TabsView()
             } else {
                 NavigationStack(path: $model.startPath) {
-                    WelcomeScreen { model.go(.bringHistory) }
+                    WelcomeScreen { model.go(.firstChoice) }
                         .milebookPage()
                         .navigationDestination(for: Page.self) { PageView(page: $0) }
                 }
