@@ -12,7 +12,7 @@ permissions:
   contents: read
   actions: read
 # GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the work is asked for on two kinds
-# of Mac, and twice more a while later when neither has begun. One of each is enough.
+# of Mac, and twice more a while later when neither has begun, the last time on the older Macs. One of each is enough.
 # [pictures], [tests], [drive] or [release] in the commit message does only that. [only name|name] takes just the pictures whose names fit.
 jobs:
   plan:
@@ -63,7 +63,7 @@ jobs:
         run: |
           sleep 780
           begun=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" --jq '[.jobs[]|select((.name|startswith("second")) and .status!="queued" and .conclusion!="cancelled")|.name|capture("\\((?<w>[a-z]+)")|.w]|unique')
-          echo "again=$(jq -c --argjson b "$begun" 'map(select(.what as $w | $b | index($w) | not))' <<< "$LIST")" | tee -a "$GITHUB_OUTPUT"
+          echo "again=$(jq -c --argjson b "$begun" 'map(select(.what as $w | $b | index($w) | not) | .mac |= (sub("-intel$"; "") + "-intel"))' <<< "$LIST")" | tee -a "$GITHUB_OUTPUT"
   third:
     needs: wait2
     if: needs.wait2.outputs.again != '[]'
