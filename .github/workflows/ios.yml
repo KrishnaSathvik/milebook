@@ -14,6 +14,9 @@ permissions:
 # GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the work is asked for on two kinds
 # of Mac, and twice more a while later when neither has begun, the last time on the older Macs. One of each is enough.
 # [pictures], [tests], [drive] or [release] in the commit message does only that. [only name|name] takes just the pictures whose names fit.
+# ON HOLD: no Mac is asked for while MACS is "hold". Set it to "go" to build and test again.
+env:
+  MACS: hold
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -29,14 +32,17 @@ jobs:
           # [intel] asks for the older Macs too, which are slower but often free.
           macs="macos-15 macos-26"; [[ "$MESSAGE" != *"[intel]"* ]] || macs="macos-15 macos-15-intel macos-26-intel"
           list=$(for w in $what; do for m in $macs; do [[ "$w $m" = "release macos-15" ]] || echo "{\"what\":\"$w\",\"mac\":\"$m\"}"; done; done | paste -sd,)
+          [[ "$MACS" = go ]] || list=
           echo "list=[$list]" | tee -a "$GITHUB_OUTPUT"
   first:
     needs: plan
+    if: needs.plan.outputs.list != '[]'
     strategy: { fail-fast: false, matrix: { job: "${{ fromJSON(needs.plan.outputs.list) }}" } }
     uses: ./.github/workflows/mac.yml
     with: { mac: "${{ matrix.job.mac }}", what: "${{ matrix.job.what }}" }
   wait:
     needs: plan
+    if: needs.plan.outputs.list != '[]'
     runs-on: ubuntu-latest
     outputs: { again: "${{ steps.look.outputs.again }}" }
     steps:
@@ -54,7 +60,7 @@ jobs:
     with: { mac: "${{ matrix.job.mac }}", what: "${{ matrix.job.what }}" }
   wait2:
     needs: [plan, wait]
-    if: needs.wait.outputs.again != '[]'
+    if: needs.wait.result == 'success' && needs.wait.outputs.again != '[]'
     runs-on: ubuntu-latest
     outputs: { again: "${{ steps.look.outputs.again }}" }
     steps:
