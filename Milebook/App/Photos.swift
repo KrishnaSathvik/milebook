@@ -133,6 +133,13 @@ enum PhotoPlaces {
         return result
     }
 
+    /// Milebook may see no photo at all.
+    static var isEmpty: Bool {
+        let options = PHFetchOptions()
+        options.fetchLimit = 1
+        return PHAsset.fetchAssets(with: .image, options: options).count == 0
+    }
+
     /// The ones that are still there and may be seen.
     static func existing(_ ids: Set<String>) -> Set<String> {
         var left = Set<String>()

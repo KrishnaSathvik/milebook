@@ -268,10 +268,17 @@ final class FirstLaunchTests: XCTestCase {
         answerPhotos("Limit")
         let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'")).firstMatch
         // The iPhone looks through the whole library first, and an old Mac takes its time.
-        let isThere = photo.waitForExistence(timeout: 120)
-        // What the iPhone's own page shows instead, on one line, so that the log says why.
-        if !isThere { print("SAW:", app.debugDescription.replacingOccurrences(of: "\n", with: " | ")) }
-        XCTAssertTrue(isThere, "No photo to choose")
+        if !photo.waitForExistence(timeout: 90) {
+            // On an old Mac the iPhone's own page can say "Unable to Load Items" the first time it opens. A person closes it and tries again.
+            let page = app.debugDescription
+            print("SAW:", page.replacingOccurrences(of: "\n", with: " | "))
+            XCTAssertTrue(page.contains("Unable to Load Items"), "No photo to choose")
+            app.navigationBars.buttons["Cancel"].firstMatch.tap()
+            for _ in 0..<4 where !app.descendants(matching: .any)["photo-result"].firstMatch.exists { app.swipeUp(velocity: .slow); sleep(3) }
+            see(app, "You haven't picked any photos yet.", wait: 60)
+            app.buttons["Pick more photos for Milebook"].firstMatch.tap()
+            XCTAssertTrue(photo.waitForExistence(timeout: 120), "No photo to choose the second time")
+        }
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         app.buttons["Done"].firstMatch.tap()
         for _ in 0..<4 where !app.descendants(matching: .any)["photo-result"].firstMatch.exists { app.swipeUp(velocity: .slow); sleep(3) }
@@ -460,7 +467,9 @@ final class EveryPageTests: XCTestCase {
         try? FileManager.default.createDirectory(atPath: "/tmp/milebook-test", withIntermediateDirectories: true)
         let app = launch(["-mbMine", "YES", "-mbOpen", "export", "-mbCopy", copy])
         if let password {
-            find(app, "switch-Lock it with a password").switches.firstMatch.tap()
+            let lock = find(app, "switch-Lock it with a password").switches.firstMatch
+            // A busy Mac shows the page before it takes a tap.
+            for _ in 0..<3 where !app.secureTextFields["Password"].firstMatch.exists { lock.tap(); _ = app.secureTextFields["Password"].firstMatch.waitForExistence(timeout: 12) }
             for name in ["Password", "Password again"] {
                 let field = app.secureTextFields[name].firstMatch
                 XCTAssertTrue(field.waitForExistence(timeout: 5), name)

@@ -13,6 +13,8 @@ import Vision
     private(set) var isLooking = false
     /// They turned it on a moment ago, so say when nothing came of it.
     var justTurnedOn = false
+    /// They let Milebook see only some photos and then picked none, or the iPhone's own page for picking them did not open.
+    private(set) var pickedNone = false
     /// The best photo of each trip, for Memories. Names out of the photo library.
     private(set) var ofTrip: [UUID: String] = [:]
     /// The best photo of each day that comes back in Memories today.
@@ -62,6 +64,7 @@ import Vision
     func look() async {
         justTurnedOn = true
         (tried, ofTrip, ofDay) = ([:], [:], [:])
+        pickedNone = isLimited ? await Task.detached { PhotoPlaces.isEmpty }.value : false
         await fill()
     }
 
@@ -200,7 +203,8 @@ struct PhotoOffer: View {
 
     /// Photos speak for themselves. Only their absence needs words.
     private var result: String? {
-        switch place {
+        if model.photos.isLimited && model.photos.pickedNone { return "You haven't picked any photos yet." }
+        return switch place {
         case .day(let isEmpty):
             isEmpty ? model.photos.isLimited ? "None of the photos you picked are from this day." : "You have no photos from this day." : nil
         case .memories:
