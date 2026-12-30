@@ -70,7 +70,8 @@ final class AppModel {
         Task {
             await reload()
             // Closed halfway through the first pages, with travels in already: those are what they want to see.
-            if !testing, !atlas.isEmpty, !settings.hasStarted { settings.hasStarted = true }
+            // A file that was just opened from another app goes first.
+            if !testing, !atlas.isEmpty, !settings.hasStarted, startPath.isEmpty { settings.hasStarted = true }
             #if DEBUG
             if testing && arguments.string(forKey: "mbPhotos") == "on" { _ = await photos.turnOn(); photos.justTurnedOn = false }
             #endif
@@ -218,7 +219,7 @@ final class AppModel {
             guard await change({ try $0.removeExample(); return true }) != nil else { return }
             openAtlas()
             // The first pages have no bar for a route that is being recorded.
-            guard !settings.tracks, !tracker.isRecording else { return }
+            guard !settings.tracks, !tracker.isRecording, !tracker.startsAtNext else { return }
             settings.hasStarted = false
             startPath = [.firstChoice]
         }

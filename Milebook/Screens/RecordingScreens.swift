@@ -41,7 +41,8 @@ struct TrackingScreen: View {
                         // The iPhone only asks once. When it has its answer already, there is nothing to wait for.
                         if isLastStep { if tracker.permission == .notAsked { waits = true } else { model.openAtlas() } }
                     }.buttonStyle(.main).accessibilityIdentifier("tracking-on")
-                    Button("Maybe later") {
+                    Button(isOn && model.hasStarted ? "Turn off tracking" : "Maybe later") {
+                        if isOn { tracker.turnOff() }
                         model.settings.wasOfferedTracking = true
                         if isLastStep { model.openAtlas() } else { dismiss() }
                     }

@@ -150,7 +150,8 @@ struct BringHistoryScreen: View {
     private var line: some View { Hairline().padding(.leading, 45) }
 
     private func row(_ symbol: String, _ title: String, _ detail: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { IconRow(symbol: symbol, title: title, detail: detail) }
+        // Only a route that is added by hand right now leads on by itself.
+        Button { routesBefore = nil; action() } label: { IconRow(symbol: symbol, title: title, detail: detail) }
             .buttonStyle(RowButtonStyle())
             .accessibilityIdentifier(id)
     }
