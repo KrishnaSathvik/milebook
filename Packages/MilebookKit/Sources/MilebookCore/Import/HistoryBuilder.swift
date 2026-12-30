@@ -86,6 +86,8 @@ public struct HistoryBuilder {
         // Visits first: they give the journeys their ends.
         var saved: [(raw: RawVisit, visit: Visit)] = [], longer: [UUID: Visit] = [:]
         for v in visits {
+            // Canceled: nobody uses the result.
+            if Task.isCancelled { return result }
             let place = book.place(at: v.coordinate, reference: v.reference, name: v.name, isHome: v.isHome, isWork: v.isWork)
             if let last = saved.last, last.visit.placeID == place.id, v.start <= last.raw.end.addingTimeInterval(120) {
                 // The same stay in two pieces, or in two files.
@@ -115,6 +117,7 @@ public struct HistoryBuilder {
 
         var journeys: [Journey] = []
         for (index, m) in movements.enumerated() {
+            if Task.isCancelled { return result }
             if index % 200 == 0 { progress(0.35 + 0.5 * Double(index) / Double(max(movements.count, 1))) }
             guard var (journey, pieces) = journey(m, saved, &result.report) else { continue }
             if wasDeleted(m.start, m.end) { result.report.alreadyHere += 1; continue }

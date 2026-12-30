@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct BringHistoryScreen: View {
     @Environment(AppModel.self) private var model
     @State private var picksFiles = false
+    /// The files they choose from are backups, not routes.
+    @State private var wantsBackup = false
     @State private var adds = false
     @State private var photosDenied = false
     /// A photo library of many years takes a moment.
@@ -24,17 +26,19 @@ struct BringHistoryScreen: View {
                 Text("Start with the travels you already have.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                     .padding(.top, 5)
                 Image(.paperMap).resizable().scaledToFit()
-                    .padding(.leading, 13).padding(.trailing, -6)
-                    .padding(.top, 14).padding(.bottom, 6)
+                    .frame(maxWidth: .infinity).frame(height: 196)
+                    .padding(.top, 12).padding(.bottom, 4)
                     .accessibilityHidden(true)
                 row("pin", "Google Maps Timeline", "The file you export from your phone", id: "bring-google") { model.go(.importSteps) }
                 line
-                row("point.topleft.down.to.point.bottomright.curvepath", "Routes from other apps", "Files from hiking or running apps", id: "bring-files") { picksFiles = true }
+                row("point.topleft.down.to.point.bottomright.curvepath", "Routes from other apps", "Files from hiking or running apps", id: "bring-files") { (wantsBackup, picksFiles) = (false, true) }
                 line
                 row("photo", "Photos", isReadingPhotos ? "Looking for places in your photos" : "Where your pictures were taken", id: "bring-photos") { readPhotos() }
                     .disabled(isReadingPhotos)
                 line
                 row("pencil", "Add by hand", "Old trips and flights you remember", id: "bring-hand") { adds = true }
+                line
+                row("archivebox", "Open a backup", "A copy you saved from Milebook", id: "bring-backup") { (wantsBackup, picksFiles) = (true, true) }
             }
             .padding(.horizontal, 18)
             .padding(.bottom, MB.Spacing.margin)
@@ -50,8 +54,8 @@ struct BringHistoryScreen: View {
                     .background(MB.Colors.background)
             }
         }
-        .fileImporter(isPresented: $picksFiles, allowedContentTypes: FileKinds.all, allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result, !urls.isEmpty { model.importer.open(urls) }
+        .fileImporter(isPresented: $picksFiles, allowedContentTypes: wantsBackup ? FileKinds.backup : FileKinds.all, allowsMultipleSelection: !wantsBackup) { result in
+            if case .success(let urls) = result, !urls.isEmpty { model.importer.open(urls, onlyBackup: wantsBackup) }
         }
         .sheet(isPresented: $adds, onDismiss: { if !model.hasStarted, !model.atlas.isEmpty { model.offerTrackingOrOpen() } }) { AddJourneySheet() }
         .alert("Milebook can't see your photos", isPresented: $photosDenied) {
@@ -88,6 +92,8 @@ struct BringHistoryScreen: View {
 enum FileKinds {
     /// Some apps save routes with no type at all, so a plain file may be chosen too. What is in it decides.
     static let all: [UTType] = [.json, UTType(filenameExtension: "gpx") ?? .xml, UTType(filenameExtension: "kml") ?? .xml, UTType(filenameExtension: "geojson") ?? .json, .xml, .zip, .data]
+    /// Without a password a backup is a .json file, with one a .milebook file.
+    static let backup: [UTType] = [.json, UTType(filenameExtension: "milebook") ?? .data]
 }
 
 /// How to get the file out of Google Maps.
@@ -203,7 +209,7 @@ struct ImportingScreen: View {
             switch job.state {
             case .idle, .working:
                 let share = if case .working(let p) = job.state { p } else { 1.0 }
-                PageTitle(title: "Adding your travels", detail: job.isPhotos ? "Finding the places in your photos." : "Reading \(job.name).")
+                PageTitle(title: job.isBackup ? "Opening your backup" : "Adding your travels", detail: job.isPhotos ? "Finding the places in your photos." : "Reading \(job.name).")
                 ProgressView(value: share).progressViewStyle(.linear).tint(MB.Colors.accent)
                     .scaleEffect(y: 2.2)
                     .padding(.vertical, MB.Spacing.section)
@@ -213,6 +219,18 @@ struct ImportingScreen: View {
                 Text("Everything happens on this iPhone. Nothing is sent anywhere.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                     .padding(.top, MB.Spacing.tight)
                 Spacer()
+                Button(job.isStopping ? "Canceling" : "Cancel") { job.cancel() }
+                    .buttonStyle(.outline).disabled(job.isStopping || !isWorking || share >= 1)
+                    .accessibilityIdentifier("cancel-import")
+            case .canceled(let added, let total):
+                PageTitle(title: added == 0 ? "Nothing was added" : "Stopped", detail: canceled(added, total))
+                Spacer()
+                VStack(spacing: MB.Spacing.row) {
+                    if added > 0 { Button("See your travels") { job.showAdded() }.buttonStyle(.main).accessibilityIdentifier("see-added") } else {
+                        if !job.isPhotos { Button("Choose another file") { picksFile = true }.buttonStyle(.main).accessibilityIdentifier("choose-another") }
+                        Button("Not now") { leave() }.buttonStyle(.outline).accessibilityIdentifier("not-now")
+                    }
+                }
             case .needsDate:
                 PageTitle(title: "When was this?", detail: "\(job.name) has a route but no dates in it.")
                 DatePicker("Day", selection: $date, in: ...Date.now, displayedComponents: .date).datePickerStyle(.graphical).tint(MB.Colors.accent).padding(.top, MB.Spacing.row)
@@ -232,8 +250,8 @@ struct ImportingScreen: View {
                 PageTitle(title: title, detail: fix)
                 Spacer()
                 VStack(spacing: MB.Spacing.row) {
-                    if job.isPhotos { Button("Open Settings") { openSettings() }.buttonStyle(.main) } else { Button("Choose another file") { picksFile = true }.buttonStyle(.main) }
-                    Button("Not now") { leave() }.buttonStyle(.outline)
+                    if job.isPhotos { Button("Open Settings") { openSettings() }.buttonStyle(.main) } else { Button("Choose another file") { picksFile = true }.buttonStyle(.main).accessibilityIdentifier("choose-another") }
+                    Button("Not now") { leave() }.buttonStyle(.outline).accessibilityIdentifier("not-now")
                 }
             case .nothingNew:
                 PageTitle(title: "Nothing new here", detail: job.isPhotos ? "The places in your photos are already in Milebook." : "Everything in \(job.name) is already in Milebook, so nothing was added twice.")
@@ -244,8 +262,8 @@ struct ImportingScreen: View {
         .padding(.horizontal, 18)
         .padding(.bottom, MB.Spacing.row)
         .animation(.easeOut(duration: 0.2), value: job.state)
-        .fileImporter(isPresented: $picksFile, allowedContentTypes: FileKinds.all, allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result, !urls.isEmpty { job.open(urls) }
+        .fileImporter(isPresented: $picksFile, allowedContentTypes: job.wantsBackup ? FileKinds.backup : FileKinds.all, allowsMultipleSelection: !job.wantsBackup) { result in
+            if case .success(let urls) = result, !urls.isEmpty { job.open(urls, onlyBackup: job.wantsBackup) }
         }
         .onDisappear { if !isWorking { job.stop() } }
         .interactiveDismissDisabled(isWorking)
@@ -258,8 +276,17 @@ struct ImportingScreen: View {
         dismiss()
     }
 
+    private func canceled(_ added: Int, _ total: Int) -> String {
+        let job = model.importer
+        if added > 0 { return "\(added) of \(total) files \(added == 1 ? "was" : "were") added before you canceled, and \(added == 1 ? "it stays" : "they stay") in Milebook. To take \(added == 1 ? "it" : "them") out again, open Settings, then Added travels." }
+        let rest = model.atlas.isEmpty ? "" : " Everything you already had is unchanged."
+        if job.isPhotos { return "You canceled, so no places from your photos were added." + rest }
+        return "You canceled, so nothing from \(total == 1 ? job.name : "these files") was added." + rest
+    }
+
     private func step(_ share: Double) -> String {
-        switch share {
+        if model.importer.isBackup { return share < 0.5 ? "Reading your file" : "Putting everything back" }
+        return switch share {
         case ..<0.5: model.importer.isPhotos ? "Looking through your photos" : "Reading your file"
         case ..<0.72: "Putting journeys together"
         case ..<0.88: "Fixing mistakes"

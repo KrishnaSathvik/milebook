@@ -74,7 +74,7 @@ final class AppModel {
             if testing {
                 open(arguments.string(forKey: "mbOpen") ?? "")
                 testSheet = arguments.string(forKey: "mbSheet")
-                if let file = arguments.string(forKey: "mbFile") { importer.open([URL(filePath: file)]) }
+                if let file = arguments.string(forKey: "mbFile") { importer.open(file.split(separator: ",").map { URL(filePath: String($0)) }, onlyBackup: arguments.bool(forKey: "mbBackup")) }
             }
             await photos.check()
             if !testing, !atlas.isEmpty {

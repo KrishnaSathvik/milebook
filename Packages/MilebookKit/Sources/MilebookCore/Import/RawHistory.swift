@@ -73,4 +73,6 @@ public enum ImportProblem: Error, Equatable, Sendable {
     case needsDate
     /// A backup from a later Milebook than this one.
     case newerBackup
+    /// The person wanted to open a backup, and this is another file.
+    case notBackup
 }

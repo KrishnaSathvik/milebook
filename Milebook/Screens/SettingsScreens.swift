@@ -312,7 +312,7 @@ struct ExportScreen: View {
     var body: some View {
         TitledPage(title: "Save a copy", detail: "Your travels belong to you. Keep a copy, move to another iPhone, or use them in other apps.") {
             GroupTitle(text: "Backup").padding(.top, -24)
-            Text("One file with all your journeys, trips, photos and journal. To get everything back, tap the file in the Files app and share it to Milebook.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, 8)
+            Text("One file with all your journeys, trips, photos and journal. To get everything back, also on a new iPhone, go to Add past travels and tap Open a backup.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary).padding(.bottom, 8)
             Hairline()
             SwitchRow(title: "Lock it with a password", detail: hasPassword ? "Nobody can open the file without it, and nobody can reset it. Write it down." : nil, isOn: $hasPassword)
             if hasPassword {

@@ -54,7 +54,7 @@ jobs:
           plutil -p $app/Info.plist
           ls $app/PrivacyInfo.xcprivacy
           # Test switches must not be in the app people get.
-          ! strings $app/Milebook | grep -E '^mb(Reset|Open|Sheet|Fill|File|Denied|Copy)$'
+          ! strings $app/Milebook | grep -E '^mb(Reset|Open|Sheet|Fill|File|Denied|Copy|Hold|Backup|Cancel)$'
       - uses: actions/cache/save@v4
         if: always() && inputs.what != 'release'
         with:

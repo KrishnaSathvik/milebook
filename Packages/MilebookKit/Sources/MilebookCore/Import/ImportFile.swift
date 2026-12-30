@@ -8,7 +8,8 @@ public enum ImportFile {
         case backup(Backup)
     }
 
-    public static func open(_ data: Data, name: String, date: Date? = nil, progress: (Double) -> Void = { _ in }) throws -> Content {
+    public static func open(_ data: Data, name: String, date: Date? = nil, onlyBackup: Bool = false, progress: (Double) -> Void = { _ in }) throws -> Content {
+        if onlyBackup, !isBackup(data) { throw ImportProblem.notBackup }
         guard data.count > 1 else { throw ImportProblem.empty }
         if data.prefix(4).elementsEqual([0x50, 0x4B, 0x03, 0x04]) { throw ImportProblem.zip }
         if Backup.isLocked(data) { throw ImportProblem.wrongPassword }
@@ -26,11 +27,20 @@ public enum ImportFile {
         }
         if let format = try GoogleTimeline.format(of: pieces) {
             let history = GoogleTimeline.read(pieces, format, progress: progress)
+            // A canceled task stops in the middle.
+            try Task.checkCancellation()
             if history.isEmpty { throw ImportProblem.empty }
             return .history(history, kind: .googleTimeline)
         }
         if start.hasPrefix("{") { return .history(try RouteFiles.geoJSON(data, name: name, date: date), kind: .routeFile) }
         // An empty array is an empty export, anything else is not a history.
         throw pieces.outline()?.root == .array && start.filter({ !$0.isWhitespace }).hasPrefix("[]") ? ImportProblem.empty : ImportProblem.unknownFormat
+    }
+
+    /// A file that Milebook saved to get everything back, locked or not. Quick, also for a large file.
+    public static func isBackup(_ data: Data) -> Bool {
+        if Backup.isLocked(data) { return true }
+        guard data.count > 1, data.prefix(200).contains(UInt8(ascii: "{")) else { return false }
+        return JSONPieces(data: data).outline()?.keys.contains("milebook") == true
     }
 }

@@ -293,6 +293,53 @@ import Testing
         #expect(!atlas.isExample && atlas.journeys.count == 3)
     }
 
+    // MARK: Canceled in the middle
+
+    /// Cancels its own task as soon as the bar passes `share`.
+    private func cancels(at share: Double) -> (Double) -> Void { { p in if p >= share { withUnsafeCurrentTask { $0?.cancel() } } } }
+
+    @Test(arguments: [0.05, 0.3, 0.55, 0.8, 0.9, 0.94]) func aCanceledFileLeavesEverythingAsItWas(share: Double) async throws {
+        let store = try TravelStore.inMemory(), originals = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: originals) }
+        try store.loadExample()
+        let before = try store.atlas(), notices = try store.notices().count, routes = try store.allRoutes().count
+        let file = MadeUpHistory(days: 120).iPhoneFile()
+        let result = await Task { try store.importFile(file, name: "Timeline.json", originals: originals, progress: cancels(at: share)) }.result
+        #expect(throws: CancellationError.self) { try result.get() }
+        let after = try store.atlas()
+        #expect(after.isExample && after.totals == before.totals)
+        #expect(after.journeys.count == before.journeys.count && after.trips.count == before.trips.count)
+        #expect(after.sources.count == before.sources.count)
+        #expect(try store.notices().count == notices && store.allRoutes().count == routes)
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: originals.path))?.isEmpty != false)
+        // The same file goes in as if nothing had happened.
+        #expect(try store.importFile(file, name: "Timeline.json").report.journeys > 100)
+        #expect(try !store.atlas().isExample)
+    }
+
+    @Test func aCanceledBackupLeavesEverythingAsItWas() async throws {
+        let store = try TravelStore.inMemory(), other = try TravelStore.inMemory()
+        _ = try other.importFile(MadeUpHistory(days: 40).iPhoneFile(), name: "Timeline.json")
+        let backup = try Backup(atlas: other.atlas(), routes: other.allRoutes(), photos: [:], at: .now).json()
+        _ = try store.add(file(), from: Source(kind: .googleTimeline, name: "Mine", importedAt: .now))
+        let before = try store.atlas(), notices = try store.notices().count
+        let result = await Task { try store.importFile(backup, name: "Milebook.json", onlyBackup: true, progress: cancels(at: 0.5)) }.result
+        #expect(throws: CancellationError.self) { try result.get() }
+        #expect(try store.atlas().totals == before.totals && store.atlas().sources.count == 1 && store.notices().count == notices)
+        _ = try store.importFile(backup, name: "Milebook.json", onlyBackup: true)
+        #expect(try store.atlas().journeys.count > before.journeys.count)
+    }
+
+    @Test func onlyABackupOpensAsABackup() throws {
+        let store = try TravelStore.inMemory()
+        let texts = ["<gpx></gpx>", "PK\u{3}\u{4}", "", "hello { there", #"{"type": "FeatureCollection", "features": []}"#]
+        for wrong in texts.map({ Data($0.utf8) }) + [MadeUpHistory(days: 5).iPhoneFile()] {
+            #expect(throws: ImportProblem.notBackup) { try store.importFile(wrong, name: "Wrong.json", onlyBackup: true) }
+        }
+        #expect(throws: ImportProblem.wrongPassword) { try store.importFile(Backup.lockedMark + Data([1, 2, 3]), name: "Locked.milebook", onlyBackup: true) }
+        #expect(try store.atlas().isEmpty)
+    }
+
     @Test func aBackupFromALaterMilebookSaysSo() throws {
         let store = try TravelStore.inMemory()
         #expect(throws: ImportProblem.newerBackup) { try store.importFile(Data(#"{"milebook": 99, "trips": {}}"#.utf8), name: "Later.json") }

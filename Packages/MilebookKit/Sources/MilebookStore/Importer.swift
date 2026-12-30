@@ -16,17 +16,23 @@ public struct ImportOutcome: Hashable, Sendable {
 }
 
 extension TravelStore {
-    /// Reads a file someone picked and adds what is new in it. Nothing is saved when it can't be read.
+    /// Reads a file someone picked and adds what is new in it. Nothing is saved when it can't be read, or when the task is canceled.
     /// - Parameters:
+    ///   - onlyBackup: The person wants a backup back, so any other file is a mistake.
     ///   - date: The day of a route that has no times of its own.
     ///   - originals: Where the untouched file is kept, so better code can read it again later.
-    public func importFile(_ data: Data, name: String, date: Date? = nil, now: Date = .now, originals: URL? = nil,
+    public func importFile(_ data: Data, name: String, date: Date? = nil, onlyBackup: Bool = false, now: Date = .now, originals: URL? = nil,
                            progress: @escaping (Double) -> Void = { _ in }) throws -> ImportOutcome {
-        switch try ImportFile.open(data, name: name, date: date, progress: { progress($0 * 0.5) }) {
+        let content = try ImportFile.open(data, name: name, date: date, onlyBackup: onlyBackup, progress: { progress($0 * 0.5) })
+        try Task.checkCancellation()
+        switch content {
         case .history(let raw, let kind):
             return try add(raw, from: Source(kind: kind, name: name, importedAt: now), original: data, originals: originals, now: now) { progress(0.5 + $0 * 0.5) }
         case .backup(let backup):
-            return try restore(backup, name: name, now: now)
+            progress(0.5)
+            let outcome = try restore(backup, name: name, now: now)
+            progress(1)
+            return outcome
         }
     }
 
@@ -38,15 +44,17 @@ extension TravelStore {
 
     private func addNow(_ raw: RawHistory, from source: Source, original: Data?, originals: URL?, now: Date, tellsNews: Bool, progress: (Double) -> Void) throws -> ImportOutcome {
         // Made-up miles and real ones don't belong in one total.
-        if source.kind != .example, !raw.isEmpty { try removeExampleIfNeeded() }
-        let before = try atlas()
-        var builder = HistoryBuilder(source: source, places: Array(before.places.values), journeys: before.journeys, visits: before.visits, sources: before.sources, deleted: try deletedTimes())
+        let dropsExample = try source.kind != .example && !raw.isEmpty && hasExample()
+        let (before, deleted) = try dropsExample ? withoutExample() : (atlas(), deletedTimes())
+        var builder = HistoryBuilder(source: source, places: Array(before.places.values), journeys: before.journeys, visits: before.visits, sources: before.sources, deleted: deleted)
         var result = builder.build(raw, now: now) { progress($0 * 0.75) }
+        // A canceled task stops in the middle, so what came out is not whole.
+        try Task.checkCancellation()
         guard !result.journeys.isEmpty || !result.visits.isEmpty else {
             // Nothing new, but a stay may have become longer. It keeps the source it has.
             let known = Dictionary(before.visits.map { ($0.id, $0.sourceID) }, uniquingKeysWith: { a, _ in a })
             let longer = result.longerVisits.map { v in var v = v; v.sourceID = known[v.id] ?? nil; return v }
-            if !longer.isEmpty { try save(visits: longer); try regroup() }
+            if dropsExample || !longer.isEmpty { try together { if dropsExample { try removeExample() }; try save(visits: longer); try regroup() } }
             return ImportOutcome(report: result.report, sourceID: source.id, trips: 0, newCountries: 0, newStates: 0)
         }
         // The same source can grow: every recorded journey belongs to "Recorded here".
@@ -65,15 +73,33 @@ extension TravelStore {
             return kept
         }
         progress(0.8)
-        try save(source: source, places: result.places, visits: result.visits + result.longerVisits, journeys: result.journeys, routes: result.routes)
-        if !result.filledGaps.isEmpty { try delete(journeys: result.filledGaps) }
-        progress(0.9)
-        let trips = try regroup()
-        let after = try atlas()
-        if tellsNews { try tellNews(before, after, report: result.report, source: source, now: now) }
-        progress(1)
-        return ImportOutcome(report: result.report, sourceID: source.id, trips: trips,
-                             newCountries: after.counts.countries.count - before.counts.countries.count, newStates: after.counts.states.count - before.counts.states.count)
+        do {
+            let outcome = try together {
+                if dropsExample { try removeExample() }
+                try save(source: source, places: result.places, visits: result.visits + result.longerVisits, journeys: result.journeys, routes: result.routes)
+                if !result.filledGaps.isEmpty { try delete(journeys: result.filledGaps) }
+                progress(0.9)
+                let trips = try regroup()
+                let after = try atlas()
+                if tellsNews { try tellNews(before, after, report: result.report, source: source, now: now) }
+                try Task.checkCancellation()
+                return ImportOutcome(report: result.report, sourceID: source.id, trips: trips,
+                                     newCountries: after.counts.countries.count - before.counts.countries.count, newStates: after.counts.states.count - before.counts.states.count)
+            }
+            progress(1)
+            return outcome
+        } catch {
+            if let name = source.original, let originals, original != nil { try? FileManager.default.removeItem(at: originals.appendingPathComponent(name)) }
+            throw error
+        }
+    }
+
+    /// What will be here once the example is gone. The example itself stays until the new travels are saved.
+    private func withoutExample() throws -> (Atlas, [DateInterval]) {
+        struct PutBack: Error {}
+        var result: (Atlas, [DateInterval])?
+        do { try together { try removeExample(); result = (try atlas(), try deletedTimes()); throw PutBack() } } catch is PutBack {}
+        return try result ?? (atlas(), deletedTimes())
     }
 
     /// Puts the journeys that are in no trip of the person's own together into trips again. Returns how many trips are new.
@@ -162,7 +188,13 @@ extension TravelStore {
     }
 
     /// Puts a Milebook backup back. What is already here is replaced, and the rest stays.
-    public func restore(_ backup: Backup, name: String, now: Date = .now) throws -> ImportOutcome { try alone { try restoreNow(backup, name, now) } }
+    public func restore(_ backup: Backup, name: String, now: Date = .now) throws -> ImportOutcome {
+        try together {
+            let outcome = try restoreNow(backup, name, now)
+            try Task.checkCancellation()
+            return outcome
+        }
+    }
 
     private func restoreNow(_ backup: Backup, _ name: String, _ now: Date) throws -> ImportOutcome {
         if !backup.sources.contains(where: { $0.kind == .example }) { try removeExampleIfNeeded() }

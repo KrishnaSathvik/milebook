@@ -83,6 +83,23 @@ for look in light dark; do
   shot "edit-journey-$look" $look 5 "${mine[@]}" -mbOpen journey -mbSheet editjourney
   shot "write-$look" $look 5 "${mine[@]}" -mbOpen memories -mbSheet write
 done
+# Opening a backup, recording by hand and canceling.
+python3 - <<'END'
+import json, os
+os.makedirs('/tmp/milebook-test/shots', exist_ok=True)
+day = lambda i, h, m: f"2026-{i // 28 + 1:02d}-{i % 28 + 1:02d}T{h:02d}:{m:02d}:00.000-06:00"
+json.dump([{"startTime": day(i, 9, 0), "endTime": day(i, 9, 40), "activity": {"probability": "0.7", "start": "geo:39.700000,-105.000000", "end": f"geo:{39.8 + i % 9 / 20:.6f},-104.900000",
+           "topCandidate": {"type": "in passenger vehicle", "probability": "0.8"}, "distanceMeters": "19000"}} for i in range(120)], open('/tmp/milebook-test/shots/Timeline.json', 'w'))
+open('/tmp/milebook-test/shots/Milebook backup 2026-11-20.json', 'w').write('{"milebook": 1}')
+END
+files=/tmp/milebook-test/shots
+for look in light dark; do
+  shot "button-cancel-$look" $look 7 -mbOpen bring -mbFile $files/Timeline.json -mbHold 0.7
+  shot "button-canceled-$look" $look 7 -mbOpen bring -mbFile $files/Timeline.json -mbHold 0.7 -mbCancel YES
+  shot "button-not-a-backup-$look" $look 5 -mbOpen bring -mbFile $files/Timeline.json -mbBackup YES
+  shot "button-damaged-$look" $look 5 -mbOpen bring -mbFile "$files/Milebook backup 2026-11-20.json"
+  shot "button-ready-$look" $look 5 "${new[@]}" -mbOpen "ready to record"
+done
 # Your own travels. A trip is always its map, also with access to the photos; days, Memories and the journal show the photos.
 # Access to the photos is given before this script runs: see mac.yml.
 for look in light dark; do
@@ -124,4 +141,5 @@ for s in home trip insights day review settings journal flight; do shot "large-$
 shot "large-home-empty-light" light 4 "${new[@]}"
 shot "large-bring-light" light 4 -mbOpen bring
 shot "large-tracking-light" light 4 -mbOpen tracking
+shot "large-cancel-light" light 7 -mbOpen bring -mbFile $files/Timeline.json -mbHold 0.7
 xcrun simctl ui "$sim" content_size large

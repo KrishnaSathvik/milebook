@@ -14,35 +14,44 @@ import Observation
         case needsPassword(wrong: Bool)
         case failed(String, String)
         case nothingNew
+        /// Canceled by the person, with how many of the files were in already.
+        case canceled(added: Int, of: Int)
     }
 
     private(set) var state = State.idle
     private(set) var name = ""
     /// What is being read, for the first line on the screen.
     private(set) var isPhotos = false
+    private(set) var isBackup = false
+    /// They pressed Cancel, and the work is about to end.
+    private(set) var isStopping = false
+    /// They came to open a backup, so any other file is a mistake.
+    private(set) var wantsBackup = false
     @ObservationIgnored weak var model: AppModel?
     /// Files that need an answer first: a date, or a password.
     @ObservationIgnored private var waiting: [(data: Data, name: String, needs: ImportProblem)] = []
     /// What the other files brought, until every question is answered.
     @ObservationIgnored private var outcomes: [ImportOutcome] = []
     @ObservationIgnored private var unreadable = 0
+    @ObservationIgnored private var total = 0
+    @ObservationIgnored private var work: Task<Void, Never>?
 
     /// Reads one file, or a few route files at once.
-    func open(_ urls: [URL]) {
+    func open(_ urls: [URL], onlyBackup: Bool = false) {
         guard let model, let first = urls.first else { return }
         if case .working = state { model.problem = "Milebook is still adding your other travels. Open this file again when it is done."; return }
         if model.path.last != .importing { model.go(.importing) }
         (state, name, isPhotos) = (.working(0), urls.count == 1 ? first.lastPathComponent : "\(urls.count) files", false)
-        (waiting, outcomes, unreadable) = ([], [], 0)
-        Task {
+        (waiting, outcomes, unreadable, total) = ([], [], 0, urls.count)
+        (wantsBackup, isStopping) = (onlyBackup, false)
+        isBackup = onlyBackup || urls.allSatisfy { $0.pathExtension == "milebook" || $0.lastPathComponent.hasPrefix("Milebook backup") }
+        work = Task {
             var last: Error?
-            for (i, url) in urls.enumerated() {
+            for (i, url) in urls.enumerated() where !Task.isCancelled {
                 do {
-                    let data = try await Task.detached(priority: .userInitiated) { try Self.read(url) }.value
+                    let data = try await Self.read(url)
                     do {
-                        outcomes.append(try await add(data, name: url.lastPathComponent) { [weak self] p in
-                            self?.state = .working((Double(i) + p) / Double(urls.count))
-                        })
+                        outcomes.append(try await add(data, name: url.lastPathComponent, part: i, of: urls.count))
                     } catch let problem as ImportProblem where problem == .needsDate || problem == .wrongPassword {
                         waiting.append((data, url.lastPathComponent, problem))
                     }
@@ -51,7 +60,7 @@ import Observation
                     last = error
                 }
             }
-            if outcomes.isEmpty, waiting.isEmpty, let last { fail(last) } else { await next() }
+            if Task.isCancelled, outcomes.count < total { await canceled() } else if outcomes.isEmpty, waiting.isEmpty, let last { fail(last) } else { await next() }
         }
     }
 
@@ -62,64 +71,104 @@ import Observation
         state = first.needs == .needsDate ? .needsDate : .needsPassword(wrong: false)
     }
 
-    func add(date: Date) { if let file = waiting.first { answered(file.data, date: date) } }
+    func add(date: Date) {
+        guard let file = waiting.first else { return }
+        (state, isStopping) = (.working(0), false)
+        work = Task { await answer(file.data, date: date) }
+    }
 
     func unlock(password: String) {
         guard let locked = waiting.first?.data else { return }
-        state = .working(0)
-        Task {
+        (state, isStopping) = (.working(0), false)
+        work = Task {
             let opened = await Task.detached(priority: .userInitiated) { try? LockedBackup.open(locked, password: password) }.value
+            if Task.isCancelled { await canceled(); return }
             guard let opened else { state = .needsPassword(wrong: true); return }
-            answered(opened, date: nil)
+            await answer(opened, date: nil)
         }
     }
 
     /// The question about the first file is answered.
-    private func answered(_ data: Data, date: Date?) {
-        state = .working(0)
-        Task {
-            do {
-                outcomes.append(try await add(data, name: name, date: date) { [weak self] in self?.state = .working($0) })
-                waiting.removeFirst()
-                await next()
-            } catch {
-                waiting.removeFirst()
-                unreadable += 1
-                if waiting.isEmpty && outcomes.isEmpty { fail(error) } else { await next() }
-            }
+    private func answer(_ data: Data, date: Date?) async {
+        do {
+            outcomes.append(try await add(data, name: name, date: date))
+            waiting.removeFirst()
+            if Task.isCancelled, outcomes.count < total { await canceled() } else { await next() }
+        } catch {
+            if Task.isCancelled { await canceled(); return }
+            waiting.removeFirst()
+            unreadable += 1
+            if waiting.isEmpty && outcomes.isEmpty { fail(error) } else { await next() }
         }
     }
+
+    /// Ends the work. A file that is not in yet leaves nothing behind.
+    func cancel() {
+        guard case .working = state else { return }
+        isStopping = true
+        work?.cancel()
+    }
+
+    private func canceled() async {
+        if !outcomes.isEmpty { await model?.reload() }
+        (waiting, unreadable, isStopping) = ([], 0, false)
+        state = .canceled(added: outcomes.count, of: total)
+    }
+
+    /// After Cancel: on to the files that were in before.
+    func showAdded() { Task { await finish(outcomes, problems: 0) } }
 
     /// Adds places from the photo library.
     func add(photos raw: RawHistory) {
         guard let model else { return }
         if case .working = state { model.problem = "Milebook is still adding your other travels. Try again when it is done."; return }
         (state, name, isPhotos) = (.working(0.3), "Photos", true)
+        (waiting, outcomes, unreadable, total) = ([], [], 0, 1)
+        (wantsBackup, isBackup, isStopping) = (false, false, false)
         if model.path.last != .importing { model.go(.importing) }
-        Task {
+        work = Task {
             guard !raw.visits.isEmpty else {
                 state = .failed("No places in your photos", "None of the photos Milebook may see has a location. You can allow more photos in Settings.")
                 return
             }
-            let outcome = await model.change { try $0.add(raw, from: Source(kind: .photos, name: "Photos", importedAt: .now)) }
-            if let outcome { await finish([outcome], problems: 0) } else { stop() }
+            guard let store = model.store else { stop(); return }
+            do {
+                let outcome = try await Self.away { try store.add(raw, from: Source(kind: .photos, name: "Photos", importedAt: .now)) }
+                await finish([outcome], problems: 0)
+            } catch {
+                if Task.isCancelled { await canceled(); return }
+                state = .failed("Your photos could not be added", "Free some space on your iPhone and try again.")
+            }
         }
     }
 
     func stop() {
         // Some of the files may be in already, although one was given up.
         if !outcomes.isEmpty, let model { Task { await model.reload() } }
-        (state, waiting, outcomes, unreadable) = (.idle, [], [], 0)
+        (state, waiting, outcomes, unreadable, isStopping) = (.idle, [], [], 0, false)
     }
 
-    private func add(_ data: Data, name: String, date: Date? = nil, progress: @escaping @MainActor (Double) -> Void) async throws -> ImportOutcome {
+    /// The bar only goes forward, and news from work that has ended doesn't start it again.
+    private func show(_ share: Double) { if case .working(let old) = state, share > old { state = .working(share) } }
+
+    private func add(_ data: Data, name: String, date: Date? = nil, part: Int = 0, of parts: Int = 1) async throws -> ImportOutcome {
         guard let store = model?.store else { throw CocoaError(.fileReadUnknown) }
-        return try await Task.detached(priority: .userInitiated) {
+        let onlyBackup = wantsBackup
+        #if DEBUG
+        // Stops there until Cancel is pressed, for pictures and tests.
+        let hold = AppSettings.shared.isTesting ? UserDefaults.standard.double(forKey: "mbHold") : 0
+        if hold > 0, UserDefaults.standard.bool(forKey: "mbCancel") { Task { try? await Task.sleep(for: .seconds(2)); cancel() } }
+        #endif
+        return try await Self.away {
             var shown = -1.0
-            let outcome = try store.importFile(data, name: name, date: date, originals: Folder.originals) { p in
+            let outcome = try store.importFile(data, name: name, date: date, onlyBackup: onlyBackup, originals: Folder.originals) { p in
+                let p = (Double(part) + p) / Double(parts)
                 guard p - shown > 0.01 || p == 1 else { return }
                 shown = p
-                Task { @MainActor in progress(p) }
+                Task { @MainActor in self.show(p) }
+                #if DEBUG
+                while hold > 0, p >= hold, !Task.isCancelled { usleep(50_000) }
+                #endif
             }
             // The originals are large and can be had again, so they stay out of the iPhone's backup.
             var folder = Folder.originals, values = URLResourceValues()
@@ -128,7 +177,13 @@ import Observation
             // Photos that came with a backup go back where they were.
             if let backup = try? JSONDecoder.photosOnly(data) { PhotoFiles.restore(backup) }
             return outcome
-        }.value
+        }
+    }
+
+    /// Works away from the screen, and stops when the task that waits for it is canceled.
+    private nonisolated static func away<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        let task = Task.detached(priority: .userInitiated) { try work() }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
     private func finish(_ outcomes: [ImportOutcome], problems: Int) async {
@@ -152,7 +207,13 @@ import Observation
     }
 
     private func fail(_ error: Error) {
-        switch error as? ImportProblem {
+        let problem = error as? ImportProblem
+        if wantsBackup || isBackup, problem == .unknownFormat {
+            state = .failed("This backup is damaged", "Part of the file is missing or was changed. If you have another copy, choose that one.")
+            return
+        }
+        switch problem {
+        case .notBackup: state = .failed("This is not a backup", "Choose the file you saved with Make a backup. Its name starts with Milebook backup, unless you renamed it.")
         case .needsDate: state = .needsDate
         case .wrongPassword: state = .needsPassword(wrong: false)
         case .zip: state = .failed("This file is packed", "Tap it once in the Files app to unpack it, then choose the file that comes out.")
@@ -164,12 +225,19 @@ import Observation
         }
     }
 
-    private nonisolated static func read(_ url: URL) throws -> Data {
+    private nonisolated static func read(_ url: URL) async throws -> Data {
+        nonisolated(unsafe) let coordinator = NSFileCoordinator()
+        let task = Task.detached(priority: .userInitiated) { try read(url, with: coordinator) }
+        // A download that takes long ends with Cancel too. This may be called from anywhere.
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { coordinator.cancel() }
+    }
+
+    private nonisolated static func read(_ url: URL, with coordinator: NSFileCoordinator) throws -> Data {
         let allowed = url.startAccessingSecurityScopedResource()
         defer { if allowed { url.stopAccessingSecurityScopedResource() } }
         var result: Result<Data, Error> = .failure(CocoaError(.fileReadUnknown)), problem: NSError?
         // A file in iCloud Drive is downloaded first.
-        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &problem) { real in
+        coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &problem) { real in
             result = Result { try Data(contentsOf: real, options: .mappedIfSafe) }
         }
         if let problem { throw problem }

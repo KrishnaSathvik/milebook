@@ -37,6 +37,7 @@ public enum GoogleTimeline {
         func each<T: Decodable>(_ key: String?, _ type: T.Type, _ use: (T, inout RawHistory) -> Bool) {
             var count = 0
             pieces.forEach(under: key) { piece, share in
+                guard !Task.isCancelled else { return }
                 count += 1
                 if count % 500 == 0 { progress(share) }
                 guard let record = try? decoder.decode(T.self, from: piece), use(record, &history) else { history.unreadable += 1; return }

@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 /// Walks the app the way someone does who has just installed it and knows nothing about it.
@@ -589,6 +590,189 @@ final class EveryPageTests: XCTestCase {
         find(app, "back").tap()
         find(app, "tab-home").tap()
         see(app, "No travels yet")
+    }
+}
+
+/// Opening a backup, recording by hand and canceling, each as someone does it for the first time.
+final class ThreeButtonsTests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-mbReset", "YES"] + extra
+        app.launch()
+        return app
+    }
+
+    private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+
+    @discardableResult
+    private func find(_ app: XCUIApplication, _ id: String, wait: TimeInterval = 10, line: UInt = #line) -> XCUIElement {
+        let element = any(app, id)
+        XCTAssertTrue(element.waitForExistence(timeout: wait), "\(id) is missing", line: line)
+        return element
+    }
+
+    private func see(_ app: XCUIApplication, _ text: String, wait: TimeInterval = 10, line: UInt = #line) {
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: wait), "\"\(text)\" is missing", line: line)
+    }
+
+    private func reach(_ app: XCUIApplication, _ id: String, line: UInt = #line) -> XCUIElement {
+        let element = any(app, id)
+        _ = element.waitForExistence(timeout: 5)
+        for _ in 0..<10 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(element.exists, "\(id) is missing", line: line)
+        return element
+    }
+
+    /// Writes a small file where the simulator can read it.
+    private func file(_ name: String, _ text: String) throws -> String {
+        try FileManager.default.createDirectory(atPath: "/tmp/milebook-test", withIntermediateDirectories: true)
+        let path = "/tmp/milebook-test/\(name)"
+        try text.write(toFile: path, atomically: true, encoding: .utf8)
+        return path
+    }
+
+    private func route(_ day: Int) -> String {
+        let points = (0..<30).map { "<trkpt lat=\"\(39.70 + Double($0) * 0.004)\" lon=\"-105.0\"><time>2026-05-\(String(format: "%02d", day))T10:\(String(format: "%02d", $0)):00Z</time></trkpt>" }
+        return "<?xml version=\"1.0\"?><gpx version=\"1.1\"><trk><name>Drive</name><trkseg>\(points.joined())</trkseg></trk></gpx>"
+    }
+
+    // MARK: Cancel
+
+    func testCancelingTheFirstFile() throws {
+        let file = "/tmp/milebook-test/Timeline.json"
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: file), "No made-up file here")
+        let app = launch(["-mbOpen", "bring", "-mbFile", file, "-mbHold", "0.7"])
+        see(app, "Reading Timeline.json", wait: 60)
+        find(app, "cancel-import").tap()
+        see(app, "Nothing was added", wait: 60)
+        see(app, "nothing from Timeline.json was added.")
+        XCTAssertTrue(any(app, "choose-another").exists)
+        find(app, "not-now").tap()
+        // Back where the file was chosen, and still without travels.
+        find(app, "bring-google")
+        find(app, "start-fresh").tap()
+        find(app, "maybe-later").tap()
+        see(app, "No travels yet")
+    }
+
+    func testCancelingKeepsWhatWasThere() throws {
+        let file = "/tmp/milebook-test/Timeline.json"
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: file), "No made-up file here")
+        let app = launch(["-mbStarted", "YES", "-mbMine", "YES", "-mbFile", file, "-mbHold", "0.95"])
+        find(app, "cancel-import", wait: 60)
+        // Past the point where everything has been read and is about to be saved.
+        see(app, "Finding your trips", wait: 180)
+        find(app, "cancel-import").tap()
+        see(app, "Everything you already had is unchanged.", wait: 60)
+        find(app, "not-now").tap()
+        see(app, "148,206 mi")
+        find(app, "tab-insights").tap()
+        find(app, "settings").tap()
+        reach(app, "settings-Added travels").tap()
+        see(app, "Google Maps Timeline")
+        XCTAssertFalse(app.staticTexts["Timeline.json"].exists)
+    }
+
+    func testCancelingBetweenTwoFiles() throws {
+        let files = try [file("One.gpx", route(4)), file("Two.gpx", route(5))].joined(separator: ",")
+        let app = launch(["-mbStarted", "YES", "-mbFile", files, "-mbHold", "0.9"])
+        see(app, "Finding your trips", wait: 60)
+        find(app, "cancel-import").tap()
+        see(app, "1 of 2 files was added before you canceled", wait: 30)
+        find(app, "see-added").tap()
+        find(app, "open-atlas", wait: 30).tap()
+        for id in ["maybe-later"] where any(app, id).waitForExistence(timeout: 5) { any(app, id).tap() }
+        find(app, "home-add", wait: 20)
+    }
+
+    // MARK: Open a backup
+
+    func testAWrongFileAsABackup() throws {
+        var app = try launch(["-mbOpen", "bring", "-mbBackup", "YES", "-mbFile", file("Drive.gpx", route(4))])
+        see(app, "This is not a backup", wait: 30)
+        find(app, "not-now").tap()
+        find(app, "bring-backup")
+        app.terminate()
+        app = try launch(["-mbOpen", "bring", "-mbBackup", "YES", "-mbFile", file("Milebook backup 2026-05-04.json", #"{"milebook": 1, "trips": []}"#)])
+        see(app, "This backup is damaged", wait: 30)
+        find(app, "choose-another").tap()
+        // The iPhone's own page with files.
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        app.buttons["Cancel"].firstMatch.tap()
+        find(app, "not-now").tap()
+        find(app, "bring-backup")
+    }
+
+    /// Saves a backup into the Files app, deletes everything, and gets it back with the button.
+    func testABackupThroughTheFilesApp() {
+        let app = launch(["-mbStarted", "YES", "-mbMine", "YES", "-mbOpen", "export"])
+        reach(app, "make-backup").tap()
+        let save = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Save to Files'")).firstMatch
+        let sheet = app.descendants(matching: .any)["ActivityListView"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 60), "Nothing to share")
+        for _ in 0..<4 where !save.waitForExistence(timeout: 4) || !save.isHittable { app.swipeUp() }
+        save.tap()
+        let done = app.buttons["Save"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 30), app.debugDescription)
+        done.tap()
+        // The same name from an earlier try.
+        let replace = app.buttons["Replace"].firstMatch
+        if replace.waitForExistence(timeout: 4) { replace.tap() }
+        XCTAssertTrue(done.waitForNonExistence(timeout: 20))
+        find(app, "back").tap()
+        reach(app, "settings-What leaves this iPhone").tap()
+        reach(app, "delete-everything").tap()
+        let sure = app.buttons.matching(NSPredicate(format: "label == 'Delete everything' AND identifier != 'delete-everything'")).firstMatch
+        XCTAssertTrue(sure.waitForExistence(timeout: 5))
+        sure.tap()
+
+        find(app, "get-started", wait: 30).tap()
+        find(app, "bring-backup").tap()
+        let backup = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Milebook backup'")).firstMatch
+        XCTAssertTrue(backup.waitForExistence(timeout: 30), app.debugDescription)
+        // A busy Mac shows the page before it takes a tap.
+        for _ in 0..<4 where backup.exists && !any(app, "open-atlas").exists { backup.tap(); _ = any(app, "open-atlas").waitForExistence(timeout: 15) }
+        find(app, "open-atlas", wait: 60)
+        see(app, "148,206 mi")
+        find(app, "open-atlas").tap()
+        find(app, "maybe-later").tap()
+        see(app, "Colorado loop")
+    }
+
+    // MARK: Record a journey
+
+    func testRecordingTheFirstJourney() {
+        let app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .location)
+        func go(_ step: Int) { XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 39.7392 + Double(step) * 0.0006, longitude: -104.9903)) }
+        go(0)
+        app.launchArguments = ["-mbReset", "YES", "-mbStarted", "YES"]
+        app.launch()
+        reach(app, "home-record").tap()
+        see(app, "Press start when you set off, and end when you arrive.")
+        find(app, "start-journey").tap()
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = system.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Allow While Using'")).firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 15), "The iPhone did not ask")
+        allow.tap()
+        go(0)
+        find(app, "recording-state", wait: 60)
+        for step in 1...20 { go(step); usleep(1_500_000) }
+        // Leaving the page doesn't end it, and Home leads back to it.
+        find(app, "back").tap()
+        find(app, "recording-bar")
+        XCTAssertFalse(any(app, "home-record").exists)
+        find(app, "recording-bar").tap()
+        find(app, "end-journey").tap()
+        app.buttons["End and save"].firstMatch.tap()
+        find(app, "journey-map", wait: 60)
+        find(app, "back").tap()
+        find(app, "home-add", wait: 20)
+        XCTAssertFalse(app.staticTexts["No travels yet"].exists)
+        print("RECORDED BY HAND:", app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label).joined(separator: " | "))
     }
 }
 

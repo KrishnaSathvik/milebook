@@ -157,13 +157,17 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: MB.Spacing.tight) {
                 Text("No travels yet").mbType(.tripName).foregroundStyle(MB.Colors.textPrimary)
                     .accessibilityAddTraits(.isHeader)
-                Text(model.tracker.works ? "Your next journey shows up here by itself. You can also bring in the travels you already have."
-                     : model.settings.tracks ? "Tracking is on, but your iPhone doesn't let Milebook see where you are. You can still bring in the travels you already have."
-                     : "Bring in the travels you already have, or look at an example first. The example is made up, and you can remove it at any time.")
+                Text(model.tracker.works ? "Your next journey shows up here by itself. You can also add the travels you already have."
+                     : model.settings.tracks ? "Tracking is on, but your iPhone doesn't let Milebook see where you are. You can still add the travels you already have."
+                     : "Add the travels you already have, or record a journey when you set off. You can also look at an example first. It is made up, and you can remove it at any time.")
                     .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                 VStack(spacing: MB.Spacing.row) {
                     Button("Add past travels") { model.go(.bringHistory) }
                         .buttonStyle(.main).accessibilityIdentifier("bring-history")
+                    // While one is being recorded, the bar over the tabs leads to it.
+                    if !model.tracker.isRecording {
+                        Button("Record a journey") { model.go(.recording) }.buttonStyle(.outline).accessibilityIdentifier("home-record")
+                    }
                     if !model.tracker.works {
                         Button(model.settings.tracks ? "Fix tracking" : "Turn on tracking") { model.go(.tracking) }.buttonStyle(.outline).accessibilityIdentifier("turn-on")
                     }

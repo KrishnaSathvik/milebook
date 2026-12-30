@@ -26,16 +26,44 @@ public final class TravelStore: Sendable {
 
     /// Does everything in `work` before anyone else may change something.
     public func alone<T>(_ work: () throws -> T) rethrows -> T {
+        // In the middle of `together` it is this one's turn already.
+        if Self.open?.store === self { return try work() }
         turn.lock()
         defer { turn.unlock() }
         return try work()
+    }
+
+    /// Everything in `work` is saved, or nothing at all when it throws. What `work` reads already has its own changes in it.
+    func together<T>(_ work: () throws -> T) throws -> T {
+        if Self.open?.store === self { return try work() }
+        return try alone {
+            try database.write { db in try Self.$open.withValue(OpenChange(store: self, db: db)) { try work() } }
+        }
+    }
+
+    /// The change that `together` is in the middle of. Only the code it runs can see it.
+    @TaskLocal private static var open: OpenChange?
+
+    private struct OpenChange: @unchecked Sendable {
+        let store: TravelStore
+        let db: Database
+    }
+
+    private func read<T>(_ work: (Database) throws -> T) throws -> T {
+        if let open = Self.open, open.store === self { return try work(open.db) }
+        return try database.read(work)
+    }
+
+    private func write<T>(_ work: (Database) throws -> T) throws -> T {
+        if let open = Self.open, open.store === self { return try work(open.db) }
+        return try database.write(work)
     }
 
     // MARK: Reading
 
     /// Everything except the lines on the map, which are read when a map needs them.
     public func atlas() throws -> Atlas {
-        try database.read { db in
+        try read { db in
             Atlas(journeys: try JourneyRow.fetchAll(db).map(\.journey), visits: try Visit.fetchAll(db),
                   places: try PlaceRow.fetchAll(db).map(\.place), trips: try Trip.fetchAll(db),
                   entries: try EntryRow.fetchAll(db).map(\.entry), sources: try Source.fetchAll(db))
@@ -43,7 +71,7 @@ public final class TravelStore: Sendable {
     }
 
     public func routes(of journeys: [UUID]) throws -> [UUID: [RoutePiece]] {
-        try database.read { db in
+        try read { db in
             var result: [UUID: [RoutePiece]] = [:]
             for part in stride(from: 0, to: journeys.count, by: 500) {
                 let ids = Array(journeys[part..<min(part + 500, journeys.count)])
@@ -56,7 +84,7 @@ public final class TravelStore: Sendable {
     }
 
     public func allRoutes() throws -> [UUID: [RoutePiece]] {
-        try database.read { db in
+        try read { db in
             var result: [UUID: [RoutePiece]] = [:]
             let rows = try RouteRow.order(Column("journeyID"), Column("position")).fetchCursor(db)
             while let row = try rows.next() { result[row.journeyID, default: []].append(row.piece) }
@@ -64,19 +92,19 @@ public final class TravelStore: Sendable {
         }
     }
 
-    public func notices() throws -> [Notice] { try database.read { try Notice.order(Column("date").desc).limit(200).fetchAll($0) } }
+    public func notices() throws -> [Notice] { try read { try Notice.order(Column("date").desc).limit(200).fetchAll($0) } }
 
     public func profile(of journey: UUID) throws -> ElevationProfile? {
-        try database.read { try ProfileRow.fetchOne($0, key: journey) }.flatMap { try? JSONDecoder().decode(ElevationProfile.self, from: $0.body) }
+        try read { try ProfileRow.fetchOne($0, key: journey) }.flatMap { try? JSONDecoder().decode(ElevationProfile.self, from: $0.body) }
     }
 
-    public func note(_ name: String) throws -> Data? { try database.read { try NoteRow.fetchOne($0, key: name)?.body } }
+    public func note(_ name: String) throws -> Data? { try read { try NoteRow.fetchOne($0, key: name)?.body } }
 
     // MARK: Writing
 
     public func save(source: Source? = nil, places: [Place] = [], visits: [Visit] = [], trips: [Trip] = [], journeys: [Journey] = [],
                      routes: [UUID: [RoutePiece]] = [:], entries: [JournalEntry] = [], notices: [Notice] = []) throws {
-        try database.write { db in
+        try write { db in
             try source?.save(db)
             for p in places { try PlaceRow(p).save(db) }
             for v in visits { try v.save(db) }
@@ -100,7 +128,7 @@ public final class TravelStore: Sendable {
 
     public func save(_ profile: ElevationProfile, of journey: UUID) throws {
         let body = try JSONEncoder().encode(profile)
-        try database.write { db in
+        try write { db in
             // The journey may have been deleted while the heights were on their way.
             guard try JourneyRow.exists(db, key: journey) else { return }
             try ProfileRow(journeyID: journey, body: body).save(db)
@@ -108,13 +136,13 @@ public final class TravelStore: Sendable {
     }
 
     public func save(note name: String, _ body: Data?) throws {
-        try database.write { db in
+        try write { db in
             if let body { try NoteRow(name: name, body: body).save(db) } else { _ = try NoteRow.deleteOne(db, key: name) }
         }
     }
 
     public func delete(journeys: [UUID] = [], visits: [UUID] = [], trips: [UUID] = [], entries: [UUID] = [], notices: [UUID] = [], sources: [UUID] = []) throws {
-        try database.write { db in
+        try write { db in
             _ = try JourneyRow.deleteAll(db, keys: journeys)
             _ = try Visit.deleteAll(db, keys: visits)
             _ = try Trip.deleteAll(db, keys: trips)
@@ -181,11 +209,11 @@ public final class TravelStore: Sendable {
         }
     }
 
-    public func markNoticesRead() throws { try database.write { try $0.execute(sql: "UPDATE notice SET isRead = 1") } }
+    public func markNoticesRead() throws { try write { try $0.execute(sql: "UPDATE notice SET isRead = 1") } }
 
     /// Leaves nothing behind, also not in the free pages of the file.
     public func deleteEverything() throws {
-        try database.write { db in
+        try write { db in
             for table in ["notice", "note", "journalEntry", "visit", "journey", "trip", "place", "source"] { try db.execute(sql: "DELETE FROM \(table)") }
         }
         try database.vacuum()
@@ -201,15 +229,15 @@ public final class TravelStore: Sendable {
     /// Takes the example out again. Anything of the person's own stays.
     public func removeExample() throws { try alone { try removeExampleNow() } }
 
-    func removeExampleIfNeeded() throws {
-        if try database.read({ try Source.filter(Column("kind") == Source.Kind.example.rawValue).fetchCount($0) }) > 0 { try removeExample() }
-    }
+    func hasExample() throws -> Bool { try read { try Source.filter(Column("kind") == Source.Kind.example.rawValue).fetchCount($0) } > 0 }
+
+    func removeExampleIfNeeded() throws { if try hasExample() { try removeExample() } }
 
     private func removeExampleNow() throws {
         let e = try ExampleData()
-        let mine = try database.read { db in try Trip.fetchAll(db).map(\.id) }.filter { id in !e.trips.contains { $0.id == id } }
+        let mine = try read { db in try Trip.fetchAll(db).map(\.id) }.filter { id in !e.trips.contains { $0.id == id } }
         try delete(entries: e.entries.map(\.id), notices: e.notices.map(\.id), sources: [e.source.id])
-        try database.write { db in
+        try write { db in
             let kept = Set(mine)
             for t in e.trips where !kept.contains(t.id) { _ = try Trip.deleteOne(db, key: t.id) }
         }
