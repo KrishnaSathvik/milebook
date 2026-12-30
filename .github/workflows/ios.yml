@@ -26,8 +26,8 @@ jobs:
           # [only none] takes no pictures: it stops those that still wait and leaves the Macs to the tests.
           [[ "$MESSAGE" != *"[only none]"* ]] || what=$(grep -v pictures <<< "$what")
           [ -n "$what" ] || what="pictures tests drive release"
-          # [intel] asks for the older Macs, which are slower but often free.
-          macs="macos-15 macos-26"; [[ "$MESSAGE" != *"[intel]"* ]] || macs="macos-15-intel macos-26-intel"
+          # [intel] asks for the older Macs too, which are slower but often free.
+          macs="macos-15 macos-26"; [[ "$MESSAGE" != *"[intel]"* ]] || macs="macos-15 macos-15-intel macos-26-intel"
           list=$(for w in $what; do for m in $macs; do [[ "$w $m" = "release macos-15" ]] || echo "{\"what\":\"$w\",\"mac\":\"$m\"}"; done; done | paste -sd,)
           echo "list=[$list]" | tee -a "$GITHUB_OUTPUT"
   first:
