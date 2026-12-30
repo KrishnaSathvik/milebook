@@ -831,7 +831,15 @@ final class ThreeButtonsTests: XCTestCase {
         find(app, "choose-add").tap()
         find(app, "bring-backup").tap()
         let backup = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Milebook backup'")).firstMatch
-        XCTAssertTrue(backup.waitForExistence(timeout: 30), app.debugDescription)
+        if !backup.waitForExistence(timeout: 30) {
+            // The Files page can open somewhere else than where the backup was saved. A person looks on the iPhone itself.
+            print("SAW:", app.debugDescription.replacingOccurrences(of: "\n", with: " | "))
+            for name in ["Browse", "On My iPhone"] {
+                let place = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
+                if place.waitForExistence(timeout: 5) { place.tap() }
+            }
+        }
+        XCTAssertTrue(backup.waitForExistence(timeout: 30), "The backup is not in the Files page")
         // A busy Mac shows the page before it takes a tap.
         for _ in 0..<4 where backup.exists && !any(app, "open-atlas").exists { backup.tap(); _ = any(app, "open-atlas").waitForExistence(timeout: 15) }
         find(app, "open-atlas", wait: 60)
