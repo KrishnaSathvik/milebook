@@ -95,6 +95,8 @@ jobs:
         if: inputs.what == 'pictures'
         with: { name: "shots-${{ inputs.mac }}", path: shots }
       - name: Walk through the app as a new user
+        # Ends before the job does, so that the log says how far it came.
+        timeout-minutes: 65
         if: "!cancelled() && inputs.what == 'tests'"
         run: |
           set -o pipefail
@@ -104,9 +106,11 @@ jobs:
           only=$(sed -nE 's/.*\[only ([^]]+)\].*/\1/p' <<< "$MESSAGE" | head -1)
           # Next to [pictures] those are names of pictures, not of tests.
           [[ "$MESSAGE" == *"[pictures]"* ]] && only=
-          [[ -z "$only" || "$only" == */* ]] || only=FirstLaunchTests/$only
+          # Several with | between them: EveryPageTests|FirstLaunchTests/testReviewing
+          pick=(); IFS='|' read -ra names <<< "$only"
+          for n in "${names[@]}"; do pick+=("-only-testing:MilebookUITests/$n"); done
           xcodebuild test-without-building -project Milebook.xcodeproj -scheme Milebook -destination "id=$SIM" \
-            ${only:+-only-testing:MilebookUITests/$only -test-iterations 4} -derivedDataPath build 2>&1 | grep -E "Test Case|error|XCTAssert|Executed|Typed" | tail -140 | tee walk.log
+            "${pick[@]}" -derivedDataPath build 2>&1 | grep --line-buffered -E "Test Case.*(passed|failed|skipped)|error:|Executed|Typed" | cut -c1-3000 | tee walk.log
           # No test at all is not a pass.
           grep -q "Test Case.*passed" walk.log
       - name: Why it crashed, if it did
