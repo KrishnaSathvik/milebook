@@ -131,13 +131,16 @@ struct RecordingScreen: View {
     var body: some View {
         let t = model.tracker
         VStack(spacing: 0) {
-            map.overlay(alignment: .top) { top }
+            // Room for the button at the top, also when large text needs the rest.
+            map.frame(minHeight: 110).overlay(alignment: .top) { top }
             panel.background(MB.Colors.background)
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: MB.Radius.sheet, topTrailingRadius: MB.Radius.sheet, style: .continuous))
                 .padding(.top, -24)
                 .mbShadow(MB.Shadow.floating)
                 // Down to the edge of the glass, so the shadow falls on the map alone.
                 .overlay(alignment: .bottom) { MB.Colors.background.frame(height: 60).offset(y: 60).allowsHitTesting(false) }
+                // The words come first and the map gets what is left.
+                .layoutPriority(1)
         }
         .onAppear { t.look() }
         .onChange(of: t.savedJourney) { _, id in if let id { model.replace(with: .journey(id)) } }

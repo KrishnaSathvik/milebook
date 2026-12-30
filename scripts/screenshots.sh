@@ -20,7 +20,7 @@ shot() { # name, light or dark, seconds to wait, launch arguments
   sleep "$wait"
   # A slow Mac may not have drawn the screen yet: an empty one makes a very small file. A page with only words is small too, but it stays the same.
   local tries=0 size=0 before=-1
-  while xcrun simctl io "$sim" screenshot "$out/$name.png" >/dev/null 2>&1; size=$(stat -f %z "$out/$name.png" 2>/dev/null || echo 0); (( tries++ < 4 && size < 130000 && (size < 60000 || size != before) )); do before=$size; sleep 4; done
+  while xcrun simctl io "$sim" screenshot "$out/$name.png" >/dev/null 2>&1; size=$(stat -f %z "$out/$name.png" 2>/dev/null || echo 0); (( tries++ < 12 && size < 130000 && (size < 60000 || size != before) )); do before=$size; sleep 4; done
 }
 # The design was drawn for November, before the recap shows up on Insights.
 new=(-mbStarted YES -mbToday 2026-11-20)
@@ -144,6 +144,7 @@ xcrun simctl ui "$sim" content_size accessibility-extra-large
 for s in home trip insights day review settings journal flight; do shot "large-$s-light" light 8 "${mine[@]}" -mbOpen $s; done
 shot "large-home-empty-light" light 4 "${new[@]}"
 shot "large-ready-light" light 5 "${new[@]}" -mbOpen "ready to record"
+shot "large-recording-light" light 8 "${mine[@]}" -mbOpen recording
 shot "large-bring-light" light 4 -mbOpen bring
 shot "large-tracking-light" light 4 -mbOpen tracking
 shot "large-cancel-light" light 7 -mbOpen bring -mbFile $files/Timeline.json -mbHold 0.7
