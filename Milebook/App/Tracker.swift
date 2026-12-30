@@ -160,6 +160,14 @@ import UserNotifications
 
     // MARK: By hand
 
+    /// Finds the place once, for the map before a journey begins. Never asks: it only does this when the iPhone already allows it.
+    func look() {
+        guard !isSample, !isPrecise, permission == .always || permission == .whileOpen else { return }
+        // The last place is good enough for a few minutes.
+        if let latest, Date.now.timeIntervalSince(latest.time) < 300 { return }
+        manager.requestLocation()
+    }
+
     func start() {
         savedJourney = nil
         wasTooShort = false
@@ -232,6 +240,8 @@ import UserNotifications
         #if DEBUG
         // A phone that said no, for pictures.
         if AppSettings.shared.isTesting, UserDefaults.standard.bool(forKey: "mbDenied") { permission = .denied; return }
+        // One that only shares the rough area.
+        if AppSettings.shared.isTesting, UserDefaults.standard.bool(forKey: "mbRough") { (permission, isRough) = (.whileOpen, true); return }
         #endif
         let status = manager.authorizationStatus
         permission = switch status {

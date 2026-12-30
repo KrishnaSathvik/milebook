@@ -139,6 +139,7 @@ struct RecordingScreen: View {
                 // Down to the edge of the glass, so the shadow falls on the map alone.
                 .overlay(alignment: .bottom) { MB.Colors.background.frame(height: 60).offset(y: 60).allowsHitTesting(false) }
         }
+        .onAppear { t.look() }
         .onChange(of: t.savedJourney) { _, id in if let id { model.replace(with: .journey(id)) } }
         .sheet(isPresented: $changes) { modes }
         .confirmationDialog("End this journey?", isPresented: $asksEnd, titleVisibility: .visible) {
@@ -152,7 +153,10 @@ struct RecordingScreen: View {
     private var map: some View {
         let t = model.tracker, points = t.recorder.samples.map(\.coordinate), here = t.latest?.coordinate ?? points.last
         return ZStack {
-            if points.isEmpty && here == nil { MB.Colors.fill } else {
+            if points.isEmpty && here == nil {
+                // Nobody knows yet where you are, so this is the world from Home. It is in the app and needs no connection.
+                MB.Colors.background.overlay { WorldMap().padding(.top, 80).padding(.bottom, 30) }.clipped().accessibilityHidden(true)
+            } else {
                 RouteMap(lines: points.count > 1 ? [MapLine(kind: .recorded, points: points)] : [], stops: points.first.map { [MapStop(name: "", coordinate: $0)] } ?? [], base: .streets,
                          lineWidth: MB.RouteWidth.live, isInteractive: true, covered: UIEdgeInsets(top: 100, left: 0, bottom: 30, right: 0), sides: 40, current: here, pulses: !t.isPaused, follows: !AppSettings.shared.isTesting, centerCount: centers,
                          summary: t.isRecording ? "The journey so far on a street map." : "Where you are.")
@@ -162,14 +166,18 @@ struct RecordingScreen: View {
         .overlay(alignment: .top) {
             LinearGradient(colors: [MB.Colors.background.opacity(0.85), MB.Colors.background.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 110).ignoresSafeArea(edges: .top).allowsHitTesting(false)
         }
-        .overlay(alignment: .bottom) { MapNote(what: "The street map").padding(.bottom, 24) }
+        .overlay(alignment: .bottom) { if knowsPlace { MapNote(what: "The street map").padding(.bottom, 24) } }
     }
+
+    private var knowsPlace: Bool { model.tracker.latest != nil || !model.tracker.recorder.samples.isEmpty }
 
     private var top: some View {
         HStack {
             BackButton()
             Spacer()
-            Button { centers += 1 } label: { RoundIcon(symbol: "scope") }.buttonStyle(.plain).accessibilityLabel("Show where I am")
+            if knowsPlace {
+                Button { centers += 1 } label: { RoundIcon(symbol: "scope") }.buttonStyle(.plain).accessibilityLabel("Show where I am").accessibilityIdentifier("show-me")
+            }
         }
         .padding(.horizontal, 13).padding(.top, 3)
     }
@@ -232,15 +240,27 @@ struct RecordingScreen: View {
             if t.permission == .denied {
                 PageTitle(title: "Location is off", detail: "Milebook can't record a journey without it. Turn it on in Settings.")
                 Button("Open Settings") { openSettings() }.buttonStyle(.main).padding(.top, MB.Spacing.section)
+            } else if t.isRough {
+                PageTitle(title: "Only your rough area is shared", detail: "Turn on Precise Location in Settings, so routes can be recorded.")
+                Button("Open Settings") { openSettings() }.buttonStyle(.main).padding(.top, MB.Spacing.section)
+                if t.startsAtNext { Button("Cancel") { t.discard() }.buttonStyle(.outline).padding(.top, MB.Spacing.row) }
             } else if t.startsAtNext {
                 PageTitle(title: "Finding where you are", detail: "Recording starts as soon as your iPhone knows where you are. It is quicker outside.")
                 Button("Cancel") { t.discard() }.buttonStyle(.outline).padding(.top, MB.Spacing.section)
             } else {
-                PageTitle(title: "Record a journey", detail: t.wasTooShort ? "That was too short to save. Start again when you set off." : t.isOn ? "Automatic tracking is on, so you don't have to. Start by hand when you want to be sure." : "Press start when you set off, and end when you arrive.")
+                PageTitle(title: "Record a journey", detail: advice)
                 Button("Start journey") { t.start() }.buttonStyle(.main).padding(.top, MB.Spacing.section).accessibilityIdentifier("start-journey")
                 if !t.isOn { Button("Record journeys automatically") { model.go(.tracking) }.buttonStyle(.outline).padding(.top, MB.Spacing.row) }
             }
         }
+    }
+
+    private var advice: String {
+        let t = model.tracker
+        if t.wasTooShort { return "That was too short to save. Start again when you set off." }
+        if t.isOn { return "Automatic tracking is on, so you don't have to. Start by hand when you want to be sure." }
+        let start = "Press start when you set off, and end when you arrive."
+        return knowsPlace ? start : start + " The map shows where you are once you start."
     }
 
     private var modes: some View {

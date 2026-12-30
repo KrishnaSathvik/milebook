@@ -129,6 +129,8 @@ for s in map timeline insights trips passport memories journals review imports n
 shot "home-example-light" light 4 "${new[@]}" -mbExample YES
 shot "insights-december-light" light 4 "${mine[@]}" -mbToday 2026-12-28 -mbOpen insights
 shot "ready-to-record-light" light 5 "${new[@]}" -mbOpen "ready to record"
+shot "ready-to-record-dark" dark 5 "${new[@]}" -mbOpen "ready to record"
+shot "rough-recording-light" light 5 "${new[@]}" -mbRough YES -mbOpen "ready to record"
 shot "denied-tracking-light" light 5 "${new[@]}" -mbDenied YES -mbOpen trackingon
 shot "denied-recording-light" light 5 "${new[@]}" -mbDenied YES -mbOpen "ready to record"
 shot "denied-settings-light" light 5 "${new[@]}" -mbDenied YES -mbOpen settings
@@ -141,6 +143,7 @@ for s in home journey insights activity; do shot "km-$s-light" light 8 "${mine[@
 xcrun simctl ui "$sim" content_size accessibility-extra-large
 for s in home trip insights day review settings journal flight; do shot "large-$s-light" light 8 "${mine[@]}" -mbOpen $s; done
 shot "large-home-empty-light" light 4 "${new[@]}"
+shot "large-ready-light" light 5 "${new[@]}" -mbOpen "ready to record"
 shot "large-bring-light" light 4 -mbOpen bring
 shot "large-tracking-light" light 4 -mbOpen tracking
 shot "large-cancel-light" light 7 -mbOpen bring -mbFile $files/Timeline.json -mbHold 0.7
