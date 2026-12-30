@@ -268,7 +268,10 @@ final class FirstLaunchTests: XCTestCase {
         answerPhotos("Limit")
         let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'")).firstMatch
         // The iPhone looks through the whole library first, and an old Mac takes its time.
-        XCTAssertTrue(photo.waitForExistence(timeout: 120), app.debugDescription)
+        let isThere = photo.waitForExistence(timeout: 120)
+        // What the iPhone's own page shows instead, on one line, so that the log says why.
+        if !isThere { print("SAW:", app.debugDescription.replacingOccurrences(of: "\n", with: " | ")) }
+        XCTAssertTrue(isThere, "No photo to choose")
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         app.buttons["Done"].firstMatch.tap()
         for _ in 0..<4 where !app.descendants(matching: .any)["photo-result"].firstMatch.exists { app.swipeUp(velocity: .slow); sleep(3) }
@@ -754,7 +757,9 @@ final class ThreeButtonsTests: XCTestCase {
         app.launchArguments = ["-mbReset", "YES", "-mbStarted", "YES"]
         app.launch()
         reach(app, "home-record").tap()
-        see(app, "Press start when you set off, and end when you arrive.")
+        // No place yet: the world, and no button that would do nothing.
+        see(app, "Press start when you set off, and end when you arrive. The map shows where you are once you start.")
+        XCTAssertFalse(any(app, "show-me").exists)
         find(app, "start-journey").tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = system.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Allow While Using'")).firstMatch
@@ -762,6 +767,7 @@ final class ThreeButtonsTests: XCTestCase {
         allow.tap()
         go(0)
         find(app, "recording-state", wait: 60)
+        find(app, "show-me")
         for step in 1...20 { go(step); usleep(1_500_000) }
         // Leaving the page doesn't end it, and Home leads back to it.
         find(app, "back").tap()
@@ -774,6 +780,12 @@ final class ThreeButtonsTests: XCTestCase {
         find(app, "back").tap()
         find(app, "home-add", wait: 20)
         XCTAssertFalse(app.staticTexts["No travels yet"].exists)
+        // The next time the iPhone already allows it, so the map shows the place before the start.
+        app.launchArguments = ["-mbReset", "YES", "-mbStarted", "YES", "-mbOpen", "ready to record"]
+        app.launch()
+        find(app, "start-journey", wait: 20)
+        go(20)
+        find(app, "show-me", wait: 40)
         print("RECORDED BY HAND:", app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label).joined(separator: " | "))
     }
 }
