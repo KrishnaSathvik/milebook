@@ -14,7 +14,7 @@ permissions:
 # GitHub's Macs are often busy, and a job that waits 15 minutes is dropped. So the work is asked for on two kinds
 # of Mac, and twice more a while later when neither has begun, the last time on the older Macs. One of each is enough.
 # [pictures], [tests], [drive] or [release] in the commit message does only that. [only name|name] takes just the pictures whose names fit.
-# ON HOLD: no Mac is asked for while MACS is "hold". Set it to "go" to build and test again.
+# ON HOLD since Dec 30, 2026: no Mac is asked for while MACS is "hold". Set it to "go" to build and test again.
 env:
   MACS: hold
 jobs:
