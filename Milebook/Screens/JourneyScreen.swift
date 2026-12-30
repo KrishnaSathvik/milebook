@@ -63,14 +63,16 @@ private struct JourneyMenu: ViewModifier {
     @Binding var splits: Bool
     @Binding var deletes: Bool
 
+    private var noun: String { journey.mode == .plane ? "flight" : "route" }
+
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $edits) {
                 if journey.mode == .plane { AddFlightSheet(editing: journey) } else { EditJourneySheet(journey: journey) }
             }
             .sheet(isPresented: $splits) { SplitSheet(journey: journey) }
-            .confirmationDialog("Delete this route?", isPresented: $deletes, titleVisibility: .visible) {
-                Button("Delete route", role: .destructive) { dismiss(); model.delete(journey) }
+            .confirmationDialog("Delete this \(noun)?", isPresented: $deletes, titleVisibility: .visible) {
+                Button("Delete \(noun)", role: .destructive) { dismiss(); model.delete(journey) }
                 Button("Keep it", role: .cancel) {}
             } message: { Text("Its miles go with it. This can't be undone.") }
     }
@@ -98,7 +100,7 @@ private struct GroundView: View {
                     MoreMenu {
                         if !route.isEmpty { Button("Play the route", systemImage: "play") { model.go(.replay(.journey(j.id))) } }
                         if !route.isEmpty && j.distance.total > 1500 && !j.needsCheck { Button("Split route", systemImage: "scissors") { splits = true } }
-                        if let next = model.next(after: j) { Button("Join with \(model.atlas.title(next))", systemImage: "arrow.triangle.merge") { model.join(j, next) } }
+                        if let next = model.next(after: j) { Button("Join with the next route", systemImage: "arrow.triangle.merge") { model.join(j, next) } }
                         if j.leftOut { Button("Count this \(j.mode == .plane ? "flight" : "route")", systemImage: "plus.circle") { model.count(j) } } else { Button("Don't count this \(j.mode == .plane ? "flight" : "route")", systemImage: "minus.circle") { model.leaveOut([j]) } }
                         Button("Delete route", systemImage: "trash", role: .destructive) { deletes = true }
                     }
@@ -281,7 +283,7 @@ private struct GroundView: View {
         }
         if let source = model.atlas.sources.first(where: { $0.id == j.sourceID }) {
             Hairline()
-            ValueRow(name: "From") { Text(source.name).mbType(.secondary).foregroundStyle(MB.Colors.textPrimary).lineLimit(1) }
+            ValueRow(name: "Source") { Text(source.name).mbType(.secondary).foregroundStyle(MB.Colors.textPrimary).lineLimit(1) }
         }
     }
 }

@@ -54,7 +54,7 @@ final class AppModel {
         if testing {
             settings.hasStarted = arguments.bool(forKey: "mbStarted")
             settings.tracks = arguments.bool(forKey: "mbTracks")
-            settings.firstChoice = arguments.string(forKey: "mbChose").flatMap(AppSettings.FirstChoice.init)
+            settings.firstChoice = arguments.string(forKey: "mbChose").flatMap { AppSettings.FirstChoice(rawValue: $0) }
             if let unit = arguments.string(forKey: "mbUnits") { settings.units = .init(rawValue: unit) ?? .automatic }
         }
         store = Self.openStore()

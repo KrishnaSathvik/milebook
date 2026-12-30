@@ -80,7 +80,7 @@ struct SettingsScreen: View {
             link("Added travels", model.atlas.sources.count.formatted(), .imports)
             link("Save a copy", "", .export)
             if model.atlas.isExample {
-                Button { model.removeExample() } label: { LinkRow(title: "Remove the example") }.buttonStyle(RowButtonStyle())
+                Button { model.removeExample() } label: { LinkRow(title: "Remove the example and start my own") }.buttonStyle(RowButtonStyle())
                 Hairline()
             }
 

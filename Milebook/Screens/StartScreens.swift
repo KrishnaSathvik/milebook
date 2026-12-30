@@ -164,7 +164,7 @@ struct ImportStepsScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 BackButton().padding(.leading, -5).padding(.top, 3)
-                VStack(alignment: .leading, spacing: -5) { Text("Import"); Text("Google Timeline") }
+                VStack(alignment: .leading, spacing: -5) { Text("Get your"); Text("Google Timeline") }
                     .mbType(.screenTitle).foregroundStyle(MB.Colors.textPrimary)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)

@@ -215,7 +215,7 @@ struct DayList: View {
     var body: some View {
         let items = items
         if items.isEmpty {
-            Text(model.atlas.journeys(on: day).isEmpty ? "Nothing is known about this day." : "You chose not to count this day's routes. To count them again, tap Routes to check on Home, then Not counted.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
+            Text(model.atlas.journeys(on: day).isEmpty ? "Nothing is saved for this day." : "You chose not to count this day's routes. To count them again, tap Routes to check on Home, then Not counted.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
         }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(items) { item in

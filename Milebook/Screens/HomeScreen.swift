@@ -97,7 +97,7 @@ struct HomeScreen: View {
         .padding(.top, 12)
         shortcuts
 
-        if let trip = atlas.recentTrip.flatMap({ atlas.detail($0.id) }) { recent(trip) } else { Color.clear.frame(height: MB.Spacing.margin) }
+        if let trip = atlas.recentTrip.flatMap({ atlas.detail($0.id) }) { recent(trip) } else if let route = atlas.journeys.last(where: { !$0.leftOut }) { latest(route) } else { Color.clear.frame(height: MB.Spacing.margin) }
         rows
     }
 
@@ -142,8 +142,8 @@ struct HomeScreen: View {
     }
 
     @ViewBuilder private func recent(_ detail: TripDetail) -> some View {
-        let dates = tripDates(detail)
-        MapCard(detail: detail, overline: "Recent trip")
+        let dates = tripDates(detail), route = model.trip(detail.trip.id)?.route ?? []
+        MapCard(lines: route.lines(), overline: "Recent trip", title: detail.trip.name, detail: "\(dates)   \(model.text.text(detail.distance.total))")
         .contentShape(Rectangle())
         .onTapGesture { model.go(.trip(detail.trip.id, playing: false)) }
         .accessibilityElement(children: .combine)
@@ -161,6 +161,20 @@ struct HomeScreen: View {
                 .accessibilityIdentifier("play")
             }
         }
+        .padding(.horizontal, MB.Spacing.margin)
+        .padding(.top, 12)
+        .padding(.bottom, 14)
+    }
+
+    /// Before there is a first trip, the newest route is what people look for here.
+    private func latest(_ j: Journey) -> some View {
+        let route = model.route(j.id)
+        return Button { model.go(.journey(j.id)) } label: {
+            MapCard(lines: route.lines(check: j.needsCheck), base: mapBase(route), overline: "Latest route", title: model.atlas.title(j),
+                    detail: "\(DateText.longDay(j.startedAt, timeZone: j.timeZone))   \(model.text.short(j.distance.total))", isWide: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("latest-route")
         .padding(.horizontal, MB.Spacing.margin)
         .padding(.top, 12)
         .padding(.bottom, 14)
@@ -195,7 +209,7 @@ struct HomeScreen: View {
     }
 
     private var empty: some View {
-        let next = next
+        let next = self.next
         return VStack(alignment: .leading, spacing: 0) {
             miles("Your miles will add up here")
             WorldMap()
@@ -239,24 +253,28 @@ struct HomeScreen: View {
     }
 }
 
-/// A trip on Home: its own route is its picture.
+/// A trip or a route on Home: the way it went is its picture.
 struct MapCard: View {
-    @Environment(AppModel.self) private var model
-    let detail: TripDetail
+    let lines: [MapLine]
+    var base = MapBase.relief
     let overline: String
+    let title: String
+    let detail: String
+    /// Nothing sits in the corner, so the words get the whole width.
+    var isWide = false
 
     var body: some View {
-        let route = model.trip(detail.trip.id)?.route ?? [], shape = RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: MB.Radius.photo, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
-            if !route.isEmpty {
-                RoutePicture(lines: route.lines(), stops: [route.last?.points.last].compactMap { $0 }, endsOrange: true, sides: 26).frame(height: 136)
+            if !lines.isEmpty {
+                RoutePicture(lines: lines, stops: [lines.last?.points.last].compactMap { $0 }, endsOrange: true, base: base, sides: 26).frame(height: 136)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(overline).mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
-                Text(detail.trip.name).mbType(.cardTitle).foregroundStyle(MB.Colors.textPrimary)
-                Text("\(tripDates(detail))   \(model.text.text(detail.distance.total))").mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
+                Text(title).mbType(.cardTitle).foregroundStyle(MB.Colors.textPrimary)
+                Text(detail).mbType(.caption).foregroundStyle(MB.Colors.textSecondary)
             }
-            .padding(EdgeInsets(top: 9, leading: MB.Spacing.margin, bottom: 12, trailing: 60))
+            .padding(EdgeInsets(top: 9, leading: MB.Spacing.margin, bottom: 12, trailing: isWide ? MB.Spacing.margin : 60))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(MB.Colors.surface)

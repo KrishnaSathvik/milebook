@@ -110,6 +110,8 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["No travels yet"].exists)
         find(app, "home-trips").tap()
         find(app, "back").tap()
+        reach(app, "latest-route").tap()
+        find(app, "back").tap()
     }
 
     /// The + on Home, and the button that shares a trip.
@@ -379,9 +381,8 @@ final class FirstLaunchTests: XCTestCase {
         find(app, "close-offer").tap()
         XCTAssertTrue(app.descendants(matching: .any)["use-photos"].firstMatch.waitForNonExistence(timeout: 5))
 
-        for _ in 0..<4 where !app.buttons["more"].firstMatch.isHittable { app.swipeDown() }
-        find(app, "more").tap()
-        app.buttons["Write something down"].firstMatch.tap()
+        for _ in 0..<4 where !app.buttons["write-memory"].firstMatch.isHittable { app.swipeDown() }
+        find(app, "write-memory").tap()
         app.buttons["Add a photo"].firstMatch.tap()
         pickPhoto(app)
         XCTAssertTrue(app.buttons["Change the photo"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
@@ -877,6 +878,10 @@ final class ThreeButtonsTests: XCTestCase {
         find(app, "home-plus", wait: 20)
         sleep(2)
         keep("track-home")
+        // The route is right there to open again.
+        reach(app, "latest-route").tap()
+        find(app, "journey-map")
+        find(app, "back").tap()
         XCTAssertFalse(app.staticTexts["No travels yet"].exists)
         // The next time the iPhone already allows it, so the map shows the place before the start.
         app.launchArguments = ["-mbReset", "YES", "-mbStarted", "YES", "-mbOpen", "ready to record"]

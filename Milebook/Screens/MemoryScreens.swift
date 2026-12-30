@@ -36,8 +36,8 @@ struct MemoriesScreen: View {
                 HStack {
                     BackButton()
                     Spacer()
+                    Button { write() } label: { PlainIcon(symbol: "plus") }.buttonStyle(.plain).accessibilityLabel("Write something down").accessibilityIdentifier("write-memory")
                     MoreMenu {
-                        Button("Write something down", systemImage: "square.and.pencil") { write() }
                         Button("All journal entries", systemImage: "book") { model.go(.journal(nil)) }
                     }
                 }
