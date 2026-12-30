@@ -69,6 +69,8 @@ final class AppModel {
         tracker.load()
         Task {
             await reload()
+            // Closed halfway through the first pages, with travels in already: those are what they want to see.
+            if !testing, !atlas.isEmpty, !settings.hasStarted { settings.hasStarted = true }
             #if DEBUG
             if testing && arguments.string(forKey: "mbPhotos") == "on" { _ = await photos.turnOn(); photos.justTurnedOn = false }
             #endif
@@ -213,9 +215,10 @@ final class AppModel {
     /// Somebody who has looked around wants their own travels next, so this leads to the first question again.
     func removeExample() {
         Task {
-            await change { try $0.removeExample() }
+            guard await change({ try $0.removeExample(); return true }) != nil else { return }
             openAtlas()
-            guard !settings.tracks else { return }
+            // The first pages have no bar for a route that is being recorded.
+            guard !settings.tracks, !tracker.isRecording else { return }
             settings.hasStarted = false
             startPath = [.firstChoice]
         }
@@ -233,9 +236,7 @@ final class AppModel {
         tracker.turnOff(discards: true)
         for folder in [Folder.originals, Folder.photos, Folder.elevation] { try? FileManager.default.removeItem(at: folder) }
         // Pictures and files that were shared, and the lines of the big map.
-        for folder in [URL.temporaryDirectory, URL.temporaryDirectory.appending(path: "styles")] {
-            for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where !file.hasDirectoryPath && file.lastPathComponent != "empty.json" { try? FileManager.default.removeItem(at: file) }
-        }
+        SharedFiles.empty()
         Reminders.cancelAll()
         settings.forgetEverything()
         (startPath, paths, tab) = ([], [:], .home)

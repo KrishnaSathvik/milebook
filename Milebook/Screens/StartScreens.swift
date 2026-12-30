@@ -29,10 +29,13 @@ struct FirstChoiceScreen: View {
                     model.settings.firstChoice = .add
                     model.go(.bringHistory)
                 }
-                card("See an example", "Look around with made-up trips first.", id: "choose-example") {
-                    Image(.exampleMaroonBells).resizable().scaledToFill()
-                } action: { model.loadExample() }
-                Button("Skip for now") { model.openAtlas() }
+                // Somebody who came back here after adding travels has no use for made-up ones.
+                if model.atlas.isEmpty {
+                    card("See an example", "Look around with made-up trips first.", id: "choose-example") {
+                        Image(.exampleMaroonBells).resizable().scaledToFill()
+                    } action: { model.loadExample() }
+                }
+                Button(model.atlas.isEmpty ? "Skip for now" : "See my travels") { model.openAtlas() }
                     .buttonStyle(.link).frame(maxWidth: .infinity)
                     .accessibilityIdentifier("skip")
             }
@@ -77,6 +80,9 @@ struct BringHistoryScreen: View {
     /// The files they choose from are backups, not routes.
     @State private var wantsBackup = false
     @State private var adds = false
+    /// The page for adding by hand is open, or still closing.
+    @State private var isAdding = false
+    @State private var routesBefore: Int?
     @State private var photosDenied = false
     /// A photo library of many years takes a moment.
     @State private var isReadingPhotos = false
@@ -102,7 +108,7 @@ struct BringHistoryScreen: View {
                 row("photo", "Photos", isReadingPhotos ? "Looking for places in your photos" : "Where your pictures were taken", id: "bring-photos") { readPhotos() }
                     .disabled(isReadingPhotos)
                 line
-                row("pencil", "Add by hand", "Old trips and flights you remember", id: "bring-hand") { adds = true }
+                row("pencil", "Add by hand", "Old trips and flights you remember", id: "bring-hand") { (routesBefore, isAdding, adds) = (model.atlas.journeys.count, true, true) }
                 line
                 row("archivebox", "Open a backup", "A copy you saved from Milebook", id: "bring-backup") { (wantsBackup, picksFiles) = (true, true) }
             }
@@ -113,13 +119,32 @@ struct BringHistoryScreen: View {
         .fileImporter(isPresented: $picksFiles, allowedContentTypes: wantsBackup ? FileKinds.backup : FileKinds.all, allowsMultipleSelection: !wantsBackup) { result in
             if case .success(let urls) = result, !urls.isEmpty { model.importer.open(urls, onlyBackup: wantsBackup) }
         }
-        .sheet(isPresented: $adds, onDismiss: { if !model.hasStarted, !model.atlas.isEmpty { model.offerTrackingOrOpen() } }) { AddJourneySheet() }
+        .sheet(isPresented: $adds, onDismiss: { isAdding = false; goOn() }) { AddJourneySheet() }
+        // Saving can take a moment longer than the sheet needs to close.
+        .onChange(of: model.atlas.journeys.count) { goOn() }
+        .safeAreaInset(edge: .bottom) {
+            if !model.hasStarted && !model.atlas.isEmpty {
+                Button("See my travels") { model.offerTrackingOrOpen() }
+                    .buttonStyle(.main)
+                    .accessibilityIdentifier("see-travels")
+                    .padding(.horizontal, MB.Spacing.margin)
+                    .padding(.vertical, MB.Spacing.row)
+                    .background(MB.Colors.background)
+            }
+        }
         .alert("Milebook can't see your photos", isPresented: $photosDenied) {
             Button("Open Settings") { openSettings() }
             Button("Not now", role: .cancel) {}
         } message: {
             Text("Allow photos in Settings to find places in them. Milebook only reads where and when they were taken.")
         }
+    }
+
+    /// At the start, on to the next page once a route has really been added by hand.
+    private func goOn() {
+        guard let before = routesBefore, !isAdding, !model.hasStarted, model.path.last == .bringHistory, model.atlas.journeys.count > before else { return }
+        routesBefore = nil
+        model.offerTrackingOrOpen()
     }
 
     private var line: some View { Hairline().padding(.leading, 45) }
@@ -269,7 +294,7 @@ struct ImportingScreen: View {
                 ProgressView(value: share).progressViewStyle(.linear).tint(MB.Colors.accent)
                     .scaleEffect(y: 2.2)
                     .padding(.vertical, MB.Spacing.section)
-                    .accessibilityLabel("Import")
+                    .accessibilityLabel("Progress")
                 Text(step(share)).mbType(.body).foregroundStyle(MB.Colors.textPrimary)
                     .contentTransition(.opacity)
                 Text("Everything happens on this iPhone. Nothing is sent anywhere.").mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
@@ -356,6 +381,12 @@ struct AtlasReadyScreen: View {
     @Environment(AppModel.self) private var model
     let outcome: ImportOutcome
 
+    private func found(_ atlas: Atlas) -> String {
+        let routes = atlas.journeys.count == 1 ? "1 route" : "\(atlas.journeys.count.formatted()) routes"
+        let trips = atlas.trips.count == 1 ? "1 trip" : "\(atlas.trips.count.formatted()) trips"
+        return "Milebook found \(routes) and \(trips). A route is one drive, walk or flight. A trip is a time away from home, made of routes."
+    }
+
     var body: some View {
         let atlas = model.atlas, years = atlas.days.first.map { ($0.year, atlas.days.last!.year) }
         ScrollView {
@@ -410,7 +441,7 @@ struct AtlasReadyScreen: View {
                     }
                     if !atlas.trips.isEmpty {
                         // The two words that the rest of Milebook uses, explained where they are met first.
-                        Text("Milebook found \(atlas.journeys.count.formatted()) \(atlas.journeys.count == 1 ? "route" : "routes") and \(atlas.trips.count == 1 ? "1 trip" : "\(atlas.trips.count.formatted()) trips"). A route is one drive, walk or flight. A trip is a time away from home, made of routes.")
+                        Text(found(atlas))
                             .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, MB.Spacing.row)

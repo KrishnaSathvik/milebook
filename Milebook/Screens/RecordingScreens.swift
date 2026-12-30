@@ -32,7 +32,8 @@ struct TrackingScreen: View {
         .coversStatusBar()
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 2) {
-                if isOn && model.hasStarted {
+                // On, but the iPhone never got its answer: then the question is asked again.
+                if isOn && model.hasStarted && tracker.permission != .notAsked {
                     Button("Turn off tracking") { tracker.turnOff() }.buttonStyle(.outline).accessibilityIdentifier("tracking-off")
                 } else {
                     Button("Turn on tracking") {

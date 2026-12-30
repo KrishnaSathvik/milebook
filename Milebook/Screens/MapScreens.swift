@@ -318,7 +318,7 @@ struct MapScreen: View {
     /// The journey that was tapped, or the latest trip.
     @ViewBuilder private var panel: some View {
         // Without a trip yet, the latest route stands in for it.
-        if let j = chosen.flatMap(model.atlas.journey) ?? (model.atlas.trips.isEmpty ? model.atlas.journeys.last : nil) {
+        if let j = chosen.flatMap(model.atlas.journey) ?? (model.atlas.trips.isEmpty ? model.atlas.journeys.last(where: { !$0.leftOut }) : nil) {
             card(model.atlas.title(j), "\(DateText.longDay(j.startedAt, timeZone: j.timeZone))   \(model.text.withKind(j.distance))", .journey(j.id), .journey(j.id))
         } else if let trip = model.atlas.recentTrip.flatMap({ model.atlas.detail($0.id) }) {
             card(trip.trip.name, "\(tripDates(trip))   \(model.text.withKind(trip.distance))", .trip(trip.trip.id, playing: false), .trip(trip.trip.id))

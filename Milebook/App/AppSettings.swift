@@ -92,6 +92,31 @@ enum Units {
     }
 }
 
+/// Copies and pictures on their way out of the app. The iPhone can still be saving one after the share page has closed,
+/// so a new one is left alone and goes a while later.
+enum SharedFiles {
+    static func tidy(olderThan seconds: TimeInterval = 3_600, in folders: [URL] = [.temporaryDirectory]) {
+        for folder in folders {
+            let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            for file in files where !file.hasDirectoryPath && file.lastPathComponent != "empty.json" {
+                guard let made = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, made.timeIntervalSinceNow <= -seconds else { continue }
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+    }
+
+    /// Everything that is there now goes, but a backup that was made a moment ago is given the time to be saved.
+    static func empty() {
+        // The lines of the big map are in the second folder.
+        tidy(olderThan: 60)
+        tidy(olderThan: 0, in: [.temporaryDirectory.appending(path: "styles")])
+        Task {
+            try? await Task.sleep(for: .seconds(60))
+            tidy(olderThan: 60)
+        }
+    }
+}
+
 /// Where the app keeps its files.
 enum Folder {
     static let base = URL.applicationSupportDirectory

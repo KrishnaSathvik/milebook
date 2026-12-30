@@ -305,7 +305,9 @@ final class FirstLaunchTests: XCTestCase {
         find(app, "trip-map", wait: 20)
         find(app, "more").tap()
         XCTAssertFalse(app.buttons["Add a photo"].firstMatch.exists)
-        app.buttons["Share trip"].firstMatch.tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
+        sleep(1)
+        find(app, "share-trip").tap()
         find(app, "share-button")
         find(app, "poster-photo").tap()
         pickPhoto(app)
@@ -540,7 +542,8 @@ final class EveryPageTests: XCTestCase {
     func testSayingYesToLocation() {
         let app = upToTracking()
         answerLocation(["Allow While Using", "Change to Always"])
-        see(app, "Your next drive, walk or flight shows up here by itself.", wait: 20)
+        // Also when the iPhone asks its second question later.
+        see(app, "Your next drive, walk or flight shows up here", wait: 20)
         XCTAssertFalse(any(app, "turn-on").exists)
     }
 

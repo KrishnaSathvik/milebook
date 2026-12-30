@@ -4,8 +4,6 @@ import SwiftUI
 struct HomeScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var textSize
-    @State private var adds = false
-    @State private var writes = false
 
     var body: some View {
         ScrollView {
@@ -15,7 +13,7 @@ struct HomeScreen: View {
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     HStack(spacing: -4) {
-                        if !model.atlas.isEmpty { addMenu }
+                        if !model.atlas.isEmpty { AddMenu() }
                         NavigationLink(value: Page.notifications) {
                             let isNew = model.notices.contains { !$0.isRead }
                             Image(systemName: "bell").font(.system(size: 20)).foregroundStyle(MB.Colors.textPrimary)
@@ -38,23 +36,6 @@ struct HomeScreen: View {
             }
         }
         .coversStatusBar()
-        .sheet(isPresented: $adds) { AddJourneySheet() }
-        .sheet(isPresented: $writes) { EntrySheet(entry: model.newEntry(on: model.today, trip: nil), isNew: true) }
-    }
-
-    /// Everything that can be added, in one place, each with a word on what it is.
-    private var addMenu: some View {
-        Menu {
-            if !model.tracker.isRecording {
-                Button { model.go(.recording) } label: { Text("Record a route"); Text("Start now, stop when you arrive"); Image(systemName: "record.circle") }
-            }
-            Button { adds = true } label: { Text("Add a route"); Text("One drive, walk or flight from before"); Image(systemName: "point.topleft.down.to.point.bottomright.curvepath") }
-            Button { model.go(.bringHistory) } label: { Text("Add past travels"); Text("From Google Maps, photos or other apps"); Image(systemName: "square.and.arrow.down") }
-            Button { writes = true } label: { Text("Write something down"); Text("For today or any other day"); Image(systemName: "square.and.pencil") }
-        } label: { PlainIcon(symbol: "plus") }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Add")
-            .accessibilityIdentifier("home-plus")
     }
 
     private func miles(_ caption: String) -> some View {
@@ -185,12 +166,20 @@ struct HomeScreen: View {
     /// Only what waits for the person, or what they chose not to count: the way back for it.
     @ViewBuilder private var rows: some View {
         let waiting = model.atlas.totals.waitingForCheck, out = model.atlas.journeys.count(where: \.leftOut)
-        if waiting > 0 || out > 0 {
+        let isBroken = model.settings.tracks && !model.tracker.works
+        if waiting > 0 || out > 0 || isBroken {
             VStack(spacing: 0) {
                 Hairline()
-                NavigationLink(value: Page.review) { LinkRow(title: "Routes to check", value: waiting > 0 ? waiting.formatted() : "\(out.formatted()) not counted") }
-                    .buttonStyle(RowButtonStyle()).accessibilityIdentifier("home-review")
-                Hairline()
+                if isBroken {
+                    NavigationLink(value: Page.tracking) { LinkRow(title: "Fix tracking", value: "Nothing is recorded") }
+                        .buttonStyle(RowButtonStyle()).accessibilityIdentifier("home-fix")
+                    Hairline()
+                }
+                if waiting > 0 || out > 0 {
+                    NavigationLink(value: Page.review) { LinkRow(title: "Routes to check", value: waiting > 0 ? waiting.formatted() : "\(out.formatted()) not counted") }
+                        .buttonStyle(RowButtonStyle()).accessibilityIdentifier("home-review")
+                    Hairline()
+                }
             }
             .padding(.horizontal, 18)
             .padding(.bottom, MB.Spacing.section)
@@ -204,8 +193,21 @@ struct HomeScreen: View {
 
     private var next: Next {
         if model.tracker.works { return .add }
-        if model.settings.tracks { return .fix }
+        // Never answered, or only for that one time: the iPhone can simply be asked again.
+        if model.settings.tracks { return model.tracker.permission == .notAsked ? .track : .fix }
         return model.settings.firstChoice == .track ? .track : .add
+    }
+
+    private var advice: String {
+        if model.tracker.works {
+            return model.tracker.permission == .always ? "Your next drive, walk or flight shows up here by itself."
+                : "Your next drive, walk or flight shows up here while Milebook is open. Choose Always in Settings, and it also works when Milebook is closed."
+        }
+        return switch next {
+        case .fix: model.tracker.isRough ? "Tracking is on, but your iPhone only shares your rough area." : "Tracking is on, but your iPhone doesn't let Milebook see where you are."
+        case .track: "Turn on tracking, and your drives, walks and flights show up here by themselves."
+        case .add: "Add the travels you already have, or track new ones from now on."
+        }
     }
 
     private var empty: some View {
@@ -218,10 +220,7 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: MB.Spacing.tight) {
                 Text(model.tracker.works ? "Tracking is on" : "No travels yet").mbType(.tripName).foregroundStyle(MB.Colors.textPrimary)
                     .accessibilityAddTraits(.isHeader)
-                Text(model.tracker.works ? "Your next drive, walk or flight shows up here by itself."
-                     : next == .fix ? "Tracking is on, but your iPhone doesn't let Milebook see where you are."
-                     : next == .track ? "Turn on tracking, and your drives, walks and flights show up here by themselves."
-                     : "Add the travels you already have, or track new ones from now on.")
+                Text(advice)
                     .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                 Group {
                     switch next {
@@ -288,4 +287,28 @@ struct MapCard: View {
     // A train that arrives the next morning makes the trip a day longer.
     let end = last.mode == .plane ? last.startedAt : last.endedAt
     return DateText.range(first.startedAt, max(end, last.startedAt), timeZone: first.timeZone)
+}
+
+/// Everything that can be added, in one place, each with a word on what it is.
+/// A view of its own, so that a new position while recording doesn't draw all of Home again.
+private struct AddMenu: View {
+    @Environment(AppModel.self) private var model
+    @State private var adds = false
+    @State private var writes: JournalEntry?
+
+    var body: some View {
+        Menu {
+            if !model.tracker.isRecording {
+                Button { model.go(.recording) } label: { Text("Record a route"); Text("Start now, stop when you arrive"); Image(systemName: "record.circle") }
+            }
+            Button { adds = true } label: { Text("Add a route"); Text("One drive, walk or flight from before"); Image(systemName: "point.topleft.down.to.point.bottomright.curvepath") }
+            Button { model.go(.bringHistory) } label: { Text("Add past travels"); Text("From Google Maps, photos or other apps"); Image(systemName: "square.and.arrow.down") }
+            Button { writes = model.newEntry(on: model.today, trip: nil) } label: { Text("Write something down"); Text("For today or any other day"); Image(systemName: "square.and.pencil") }
+        } label: { PlainIcon(symbol: "plus") }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add")
+            .accessibilityIdentifier("home-plus")
+            .sheet(isPresented: $adds) { AddJourneySheet() }
+            .sheet(item: $writes) { EntrySheet(entry: $0, isNew: true) }
+    }
 }

@@ -110,8 +110,9 @@ struct SettingsScreen: View {
 
     private var tracking: String {
         guard model.settings.tracks else { return "Off" }
+        if model.tracker.isRough { return "Needs a look" }
         return switch model.tracker.permission {
-        case .always: model.tracker.isRough ? "Needs a look" : "On"
+        case .always: "On"
         case .whileOpen: "Only while open"
         default: "Needs a look"
         }
@@ -336,10 +337,9 @@ struct ExportScreen: View {
                 Text("These files hold every place you have been, private places included. Send them only to people you trust.").mbType(.caption).foregroundStyle(MB.Colors.textSecondary).padding(.top, MB.Spacing.row)
             }
         }
-        .sheet(item: $file, onDismiss: { if let last = lastFile { try? FileManager.default.removeItem(at: last) } }) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
+        .sheet(item: $file) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
     }
 
-    @State private var lastFile: URL?
     private var isOff: Bool { working != nil || model.atlas.isEmpty }
 
     private func field(_ name: String, _ text: Binding<String>) -> some View {
@@ -393,7 +393,7 @@ struct ExportScreen: View {
                 try? FileManager.default.copyItem(at: made, to: URL(filePath: copy))
             }
             #endif
-            if let made { (lastFile, file) = (made, ExportedFile(url: made)) } else { model.problem = "The file could not be made. Free some space on your iPhone and try again." }
+            if let made { file = ExportedFile(url: made) } else { model.problem = "The file could not be made. Free some space on your iPhone and try again." }
         }
     }
 }

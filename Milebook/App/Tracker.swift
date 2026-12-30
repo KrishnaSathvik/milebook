@@ -43,7 +43,7 @@ import UserNotifications
     var isPaused: Bool { recorder.isPaused }
     var isOn: Bool { AppSettings.shared.tracks }
     /// On, and the iPhone lets it do its work.
-    var works: Bool { isOn && (permission == .always || permission == .whileOpen) }
+    var works: Bool { isOn && (permission == .always || permission == .whileOpen) && !isRough }
     /// No position for a while, although you were moving: a tunnel, a garage, a plane. Waiting at a light is not that.
     var hasNoSignal: Bool { isRecording && !isPaused && !isSample && wasMoving && now.timeIntervalSince(latest?.time ?? recorder.startedAt ?? now) > 90 }
     var seconds: TimeInterval { recorder.seconds(now: now) }

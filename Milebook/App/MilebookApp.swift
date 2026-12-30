@@ -72,6 +72,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         cover?.removeFromSuperview()
         cover = nil
+        SharedFiles.tidy()
         Task { await Reminders.plan(AppDelegate.model) }
     }
 }
