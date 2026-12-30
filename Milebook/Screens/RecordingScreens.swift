@@ -38,11 +38,11 @@ struct TrackingScreen: View {
                     Button("Turn on tracking") {
                         tracker.turnOn()
                         // The iPhone only asks once. When it has its answer already, there is nothing to wait for.
-                        if !model.hasStarted { if tracker.permission == .notAsked { waits = true } else { model.openAtlas() } }
+                        if isLastStep { if tracker.permission == .notAsked { waits = true } else { model.openAtlas() } }
                     }.buttonStyle(.main).accessibilityIdentifier("tracking-on")
                     Button("Maybe later") {
                         model.settings.wasOfferedTracking = true
-                        if model.hasStarted { dismiss() } else { model.openAtlas() }
+                        if isLastStep { model.openAtlas() } else { dismiss() }
                     }
                     .buttonStyle(.link).accessibilityIdentifier("maybe-later")
                 }
@@ -56,6 +56,12 @@ struct TrackingScreen: View {
     }
 
     @State private var waits = false
+
+    /// Offered on the way to Home: at the very start, and after travels were added. From Settings it only goes back.
+    private var isLastStep: Bool {
+        if case .atlasReady = model.path.dropLast().last { return true }
+        return !model.hasStarted
+    }
 
     /// A short drive across town, drawn into the app: nothing is loaded before the person has agreed to anything.
     private var picture: some View {

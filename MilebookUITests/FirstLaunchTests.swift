@@ -267,7 +267,8 @@ final class FirstLaunchTests: XCTestCase {
         reach(app, "use-photos").tap()
         answerPhotos("Limit")
         let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'")).firstMatch
-        XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
+        // The iPhone looks through the whole library first, and an old Mac takes its time.
+        XCTAssertTrue(photo.waitForExistence(timeout: 120), app.debugDescription)
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         app.buttons["Done"].firstMatch.tap()
         for _ in 0..<4 where !app.descendants(matching: .any)["photo-result"].firstMatch.exists { app.swipeUp(velocity: .slow); sleep(3) }
@@ -684,7 +685,8 @@ final class ThreeButtonsTests: XCTestCase {
         see(app, "1 of 2 files was added before you canceled", wait: 30)
         find(app, "see-added").tap()
         find(app, "open-atlas", wait: 30).tap()
-        for id in ["maybe-later"] where any(app, id).waitForExistence(timeout: 5) { any(app, id).tap() }
+        // Tracking was never offered, so it is now. After that comes Home, not the page before.
+        find(app, "maybe-later").tap()
         find(app, "home-add", wait: 20)
     }
 

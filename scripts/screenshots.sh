@@ -15,10 +15,12 @@ shot() { # name, light or dark, seconds to wait, launch arguments
   xcrun simctl ui "$sim" appearance "$look"
   xcrun simctl terminate "$sim" $id 2>/dev/null || true
   xcrun simctl launch "$sim" $id -mbReset YES -AppleLanguages "(en-US)" -AppleLocale en_US "$@" >/dev/null
+  # The older Macs need much longer to draw.
+  [[ $(uname -m) = arm64 ]] || wait=$((wait * 3))
   sleep "$wait"
-  # A slow Mac may not have drawn the screen yet: an empty one makes a very small file.
-  local tries=0
-  while xcrun simctl io "$sim" screenshot "$out/$name.png" >/dev/null 2>&1; (( tries++ < 4 && $(stat -f %z "$out/$name.png" 2>/dev/null || echo 0) < 130000 )); do sleep 4; done
+  # A slow Mac may not have drawn the screen yet: an empty one makes a very small file. A page with only words is small too, but it stays the same.
+  local tries=0 size=0 before=-1
+  while xcrun simctl io "$sim" screenshot "$out/$name.png" >/dev/null 2>&1; size=$(stat -f %z "$out/$name.png" 2>/dev/null || echo 0); (( tries++ < 4 && size < 130000 && (size < 60000 || size != before) )); do before=$size; sleep 4; done
 }
 # The design was drawn for November, before the recap shows up on Insights.
 new=(-mbStarted YES -mbToday 2026-11-20)

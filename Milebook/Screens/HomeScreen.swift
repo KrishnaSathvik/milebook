@@ -159,17 +159,15 @@ struct HomeScreen: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(model.tracker.works ? "Your next journey shows up here by itself. You can also add the travels you already have."
                      : model.settings.tracks ? "Tracking is on, but your iPhone doesn't let Milebook see where you are. You can still add the travels you already have."
-                     : "Add the travels you already have, or record a journey when you set off. You can also look at an example first. It is made up, and you can remove it at any time.")
+                     : "Add the travels you already have, or record your next journey. The example is made up, and you can remove it at any time.")
                     .mbType(.secondary).foregroundStyle(MB.Colors.textSecondary)
                 VStack(spacing: MB.Spacing.row) {
                     Button("Add past travels") { model.go(.bringHistory) }
                         .buttonStyle(.main).accessibilityIdentifier("bring-history")
-                    // While one is being recorded, the bar over the tabs leads to it.
-                    if !model.tracker.isRecording {
-                        Button("Record a journey") { model.go(.recording) }.buttonStyle(.outline).accessibilityIdentifier("home-record")
-                    }
-                    if !model.tracker.works {
-                        Button(model.settings.tracks ? "Fix tracking" : "Turn on tracking") { model.go(.tracking) }.buttonStyle(.outline).accessibilityIdentifier("turn-on")
+                    // Next to each other when they fit, so that the example is in sight too.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: MB.Spacing.row) { recordOrTrack }
+                        VStack(spacing: MB.Spacing.row) { recordOrTrack }
                     }
                     Button("See an example") { withAnimation { model.loadExample() } }
                         .buttonStyle(.outline).accessibilityIdentifier("see-example")
@@ -178,6 +176,16 @@ struct HomeScreen: View {
             }
             .padding(.horizontal, MB.Spacing.margin)
             .padding(.vertical, MB.Spacing.section)
+        }
+    }
+
+    @ViewBuilder private var recordOrTrack: some View {
+        // While one is being recorded, the bar over the tabs leads to it.
+        if !model.tracker.isRecording {
+            Button("Record a journey") { model.go(.recording) }.buttonStyle(.outline).accessibilityIdentifier("home-record")
+        }
+        if !model.tracker.works {
+            Button(model.settings.tracks ? "Fix tracking" : "Turn on tracking") { model.go(.tracking) }.buttonStyle(.outline).accessibilityIdentifier("turn-on")
         }
     }
 }
